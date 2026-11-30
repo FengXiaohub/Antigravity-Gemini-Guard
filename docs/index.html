@@ -71,11 +71,11 @@
 
 <header>
   <div class="wrap">
-    <span class="badge">macOS · Apple Silicon · 无需 sudo</span>
+    <span class="badge">macOS · 非补丁零改动 · 无需 sudo · 无常驻后台</span>
     <h1>不用 TUN，也能让 <span class="grad">Antigravity</span><br>正常登录与使用 Agent</h1>
     <p class="lede">
-      在本机验证的版本中，Antigravity 后台没有跟随系统代理。
-      这两个非官方工具为它注入本地代理环境，并辅助安装已经下载好的官方更新包。
+      非破解补丁、不改客户端任何文件、也不用每次开终端挂小尾巴。
+      为官方客户端在启动瞬间注入本地代理（甚至可关掉系统代理，只让 Antigravity 单独走代理），并安全安装已下载的官方更新包。
     </p>
     <div class="cta">
       <a class="btn primary" href="https://github.com/FengXiaohub/antigravity-proxy-launcher">查看源码</a>
@@ -137,12 +137,11 @@
   <div class="wrap">
     <h2>启动器是怎么做的</h2>
     <ol class="flow">
-      <li>读 <code>scutil --proxy</code>，取出 HTTP / HTTPS / SOCKS 端点，且只接受本机回环地址</li>
-      <li>逐个 <code>nc -z</code> 探活——端口「开着」不代表「能用」</li>
-      <li>用 <code>curl</code> 请求 <code>generate_204</code>，必须真的拿到 <code>204</code> 才算通过</li>
-      <li>都不行则回退常见端口：7890 / 7891 / 7893 / 7897 / 1080 / 12000</li>
-      <li>检查「上次更新是否未完成」和「是否已有实例在跑」（只激活现有窗口，无法补注入代理；来源无法确认时弹窗说明）</li>
-      <li>注入 6 个代理变量 + 内网 NO_PROXY，然后 <code>execve</code> 官方二进制</li>
+      <li>优先读取可选的自定义本机端口，或读取 <code>scutil --proxy</code> 系统代理端点（仅接受本机回环地址）</li>
+      <li>即使<strong>关掉系统代理与 TUN</strong>，也会自动回退探测常见本地端口（7890 / 7897 / 6152 / 1080 / 10808 / 12000 等，或弹窗一键指定端口），实现<strong>仅 Antigravity 单应用走代理</strong></li>
+      <li>逐个 <code>nc -z</code> 探活并用 <code>curl</code> 请求 <code>generate_204</code>，拿到 <code>204</code> 才放行；失败时直接列出实测端口</li>
+      <li>检查未完成更新与现有实例：若检测到误从原版图标或官方更新裸启的无代理窗口，可一键<strong>「退出并带代理重开」</strong></li>
+      <li>注入 6 个代理变量 + 内网 <code>NO_PROXY</code> 绕行，最后 <code>execve</code> 官方二进制（不挂终端窗口，不污染 <code>.zshrc</code>）</li>
     </ol>
     <div class="note warn">
       <strong>为什么必须用 <code>execve</code>：</strong>
@@ -187,9 +186,9 @@
     <h2>常见弹窗与处理</h2>
     <table>
       <tr><th style="width:230px">弹窗</th><th>含义与处理</th></tr>
-      <tr><td>没有找到可用的本地代理</td><td>没有探测到可用的本机代理端口，或系统代理未开启。先打开代理客户端（VPN 客户端），连接节点并开启「系统代理」（规则模式即可），再双击重试</td></tr>
-      <tr><td>本地代理端口有响应，但 Google 连接预检在等待上限内未成功</td><td>端口通，但通过代理请求 Google <code>generate_204</code> 超时或没有返回预期结果；这不代表所有 Google 服务都不可用。先确认代理客户端已连接，稍后重试；持续失败再检查或<strong>更换节点</strong></td></tr>
-      <tr><td>Antigravity 已经在运行，本次只能激活窗口</td><td>现有进程无法确认由本启动器打开，启动器只能激活窗口，不能给它补上代理。若登录或连接失败，按 <span class="kbd">⌘</span> <span class="kbd">Q</span> 完全退出后再点代理启动器</td></tr>
+      <tr><td>没有探测到可用的本机代理端口</td><td>系统代理与常见端口均未探活。打开代理客户端连接节点（开启系统代理，或点弹窗上的<strong>「指定本地端口…」</strong>直接填入代理监听端口，即可不开系统代理仅让 Antigravity 走代理）</td></tr>
+      <tr><td>本地端口 127.0.0.1:xxxx 有响应，但 Google 连接预检未成功</td><td>弹窗列出的端口通，但通过它请求 Google <code>generate_204</code> 超时或返回异常。确认代理节点可用后重试；若该端口是别的软件占用，点<strong>「指定本地端口…」</strong>填写正确的代理端口</td></tr>
+      <tr><td>检测到 Antigravity 已在运行，但无法确认由本启动器打开</td><td>例如从原版图标打开，或刚点了右上角官方 <code>Reboot and Update</code> 被裸启。若连接异常，直接点<strong>「退出并带代理重开」</strong>（会先验证代理可用再正常退出重开）</td></tr>
       <tr><td>Antigravity 已在运行，但窗口没有激活</td><td>已有 Antigravity 进程，但启动器请求系统激活窗口失败。从 Dock 打开；若一直未响应，先正常退出再试</td></tr>
       <tr><td>正在检查或安装更新</td><td>「agy update」正在占用操作锁。等更新窗口结束后再打开</td></tr>
       <tr><td>上次更新尚未完成</td><td>发现未完成的更新记录（替换中途被打断）。先双击「agy update」恢复，再打开 Antigravity</td></tr>

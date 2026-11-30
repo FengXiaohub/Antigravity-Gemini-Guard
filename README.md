@@ -1,12 +1,20 @@
 # Antigravity 代理启动 / agy update
 
-两个非官方 macOS 辅助工具：为 Antigravity 注入本机代理环境变量，以及安装它已经下载好的官方更新包。适合希望保持「规则模式 + 系统代理」、不开 TUN 的用户。
+两个非官方 macOS 辅助工具：**非破解补丁、不修改客户端任何文件、不装内核驱动或系统扩展、无常驻后台**。为官方 Antigravity 在启动瞬间注入本机代理环境变量，并辅助安装它已下载好的官方更新包（含中文汉化客户端直接更新支持）。既适合保持「规则模式 + 系统代理」不开 TUN 的用户，也支持**关掉系统代理与 TUN、只让 Antigravity 单独走代理**。
 
-> Two local macOS helpers for Google Antigravity: launch the official executable with a local proxy environment, and install already-downloaded, signed updates. No background service or system proxy changes. The updater replaces the whole official bundle; it does not patch files inside it.
+> Two local macOS helpers for Google Antigravity: launch the official executable with a local proxy environment (with or without macOS system proxy enabled), and install already-downloaded, signed updates. No background daemon, kernel extension, or bundle patching.
 
-## 适用范围
+## 适用范围与定位
 
-本机对 Antigravity 2.35.x 的排查表明，登录和 Agent 通道使用的 Go 后台进程 `Contents/Resources/bin/language_server` 没有跟随 macOS 系统代理；从外部注入 `HTTP_PROXY` / `HTTPS_PROXY` 后可以连接。本项目基于这个已观察到的行为，不能保证未来版本仍采用相同路径和代理机制。
+本机对 Antigravity 2.35.x / 2.36.x 的排查表明，登录和 Agent 通道使用的 Go 后台进程 `Contents/Resources/bin/language_server` 没有跟随 macOS 系统代理；从外部注入 `HTTP_PROXY` / `HTTPS_PROXY` 后可以正常连接。本项目基于这个已观察到的行为，不能保证未来版本仍采用相同路径和代理机制。
+
+相比每次从终端手敲 `export https_proxy=...` 启动，本工具主要省去五个日常痛点：
+
+1. **不挂终端小尾巴**：启动后进程直接被官方客户端接管，关闭终端不会误杀应用，可放进 Dock / 访达 / Spotlight 直接点开。
+2. **不污染 `.zshrc` 全局环境**：无需把代理写死在终端配置里影响 `git`、`brew`、`npm` 或公司内网。
+3. **支持「关掉系统代理」单应用走代理**：既可自动读取 `scutil --proxy`，也可在关闭系统代理与 TUN 的情况下自动探测 Clash / Surge / Mihomo / v2rayU 等常见本地端口（或弹窗一键指定自定义端口），让整台 Mac 其余软件全部直连，仅 Antigravity 走代理。
+4. **真连通预检 + 内网绕行 + 误开重连**：启动前验证 Google `204` 连通性并自动配置 `NO_PROXY` 本地/内网绕行；若误从原版图标打开（或点了右上角官方更新被裸启），双击本启动器可一键「退出并带代理重开」。
+5. **闭环安全更新（兼容汉化补丁）**：`agy update` 在整包替换官方更新后自动通过代理启动器重开，且支持打过静态汉化补丁的客户端免还原直接升级。
 
 本项目不启用 TUN、不切全局模式、不新增虚拟网卡，也不创建第二份可运行的 Antigravity 或修改它的 bundle ID。TUN 的性能和路由行为取决于客户端及配置；Mihomo 支持多种协议栈和路由排除选项，不能概括为“全部使用 gVisor”或“都无法排除路由”。可参考 [Mihomo TUN 配置](https://wiki.metacubex.one/config/inbound/tun/)。本项目只是提供另一种启动方式。
 
@@ -47,16 +55,18 @@ macOS 13 及以后的「App 管理」保护会限制一个应用移动或替换�
 
 | 场景 | 操作 |
 |---|---|
-| 日常打开 | VPN 连接后开启系统代理，双击「Antigravity 代理启动」 |
+| 日常打开（常规） | 代理客户端连接节点（开启系统代理，或保持本地监听端口开启），双击「Antigravity 代理启动」 |
+| **只想让 Antigravity 走代理（关系统代理 + 关 TUN）** | 关闭系统代理与 TUN，保持代理客户端运行；双击「Antigravity 代理启动」（非常见端口可在首次弹窗点「指定本地端口…」保存） |
+| **误从原版图标打开 / 点了右上角更新后连不上** | 直接双击「Antigravity 代理启动」，在弹窗中点「退出并带代理重开」即可 |
 | 出现已下载的更新提示 | 等任务完成，正常退出 Antigravity，再双击「agy update」并在弹窗中确认 |
 | **装了中文汉化补丁要更新** | **无需先还原汉化**，退出后直接双击「agy update」即可升级；升完恢复英文后，按需重打一次汉化补丁 |
 | 更新完成 | 更新助手会请求通过原来的代理启动图标重新打开；若启动检查超时，可以稍后重试或选择恢复旧版 |
 | 仅切换节点，端口没变 | 通常无需重启；已有连接可能短暂断开，是否自动重连取决于客户端与 Antigravity |
-| 代理端口改变 | 按 Command-Q 完全退出，再双击代理启动器，让新进程读取新端口 |
+| 代理端口改变 | 双击「Antigravity 代理启动」选择「退出并带代理重开」（或按 Command-Q 完全退出后重开） |
 
-**Antigravity 右上角的 Reboot and Update 不会转到本工具。** 需要手动双击「agy update」。不要同时让两个更新流程执行。
+**Antigravity 右上角的 Reboot and Update 不会转到本工具。** 若顺手点了右上角导致官方裸启的新窗口连不上网，直接双击「Antigravity 代理启动」选择「退出并带代理重开」即可；不要在官方更新器正在搬移文件的瞬间同时运行 `agy update`。
 
-如果已有 Antigravity 在运行，启动器只激活现有窗口，无法给现有进程补上环境变量。对于无法确认由本启动器打开的进程，会弹窗说明；遇到登录或连接失败，请完全退出后通过代理启动器打开。
+如果已有由本启动器打开的 Antigravity 在运行，再次双击只会直接激活现有窗口；如果检测到非本启动器打开的实例，会弹窗提供「仅激活窗口」或「退出并带代理重开」（重开前会先完成代理连通预检，预检不通过不会关闭你现有的窗口）。
 
 ## 中文汉化客户端兼容说明
 
@@ -75,10 +85,10 @@ macOS 13 及以后的「App 管理」保护会限制一个应用移动或替换�
 
 ## 启动器做了什么
 
-1. 读取 `scutil --proxy` 中启用的 HTTP、HTTPS、SOCKS 本机端点，只接受 `127.0.0.1`、`localhost`、`::1`。
-2. 逐个用 `nc` 验证监听，再通过对应代理用 `curl` 请求 Google 的 `generate_204`，拿到 204 才接受。每次请求的连接超时为 5 秒、总等待上限为 12 秒，外层进程超时为 14 秒，避免较慢的可用节点被原来的 4 秒上限误判。检测本身会联网，未发送账号凭据。端口有响应但预检失败时，会提示检查超时或未返回预期结果；这不等于所有 Google 服务都不可用，也不代表账号或 Agent 通道已验收。
-3. 系统配置不可用时，回退尝试 7890、7891、7893、7897、1080、12000，分别测试 HTTP 和 SOCKS。
-4. 检查未完成更新记录和现有进程；随后设置大小写两组 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 及 `NO_PROXY`，最后 `execve` 官方二进制。
+1. 若你在弹窗中保存过自定义端口（`~/Library/Application Support/AntigravityHelper/proxy.txt`），优先按该本机端口探测；否则读取 `scutil --proxy` 中启用的 HTTP、HTTPS、SOCKS 本机端点（只接受 `127.0.0.1`、`localhost`、`::1`）。
+2. 系统代理未启用或不可用时，自动回退探测常见代理客户端本地端口：`7890`、`7891`、`7892`、`7893`、`7897`、`6152`、`6153`、`1080`、`1087`、`10808`、`10809`、`12000`（分别测试 HTTP 和 SOCKS）。
+3. 逐个用 `nc` 验证监听，再通过对应代理用 `curl` 请求 Google 的 `generate_204`，拿到 204 才接受。每次请求的连接超时为 5 秒、总等待上限为 12 秒，外层进程超时为 14 秒。检测本身会联网，未发送账号凭据。失败弹窗会直接列出实际有响应的本地端口，并允许点击「指定本地端口…」保存或清除自定义端口。
+4. 检查未完成更新记录和现有进程（非本启动器打开的进程可选择先预检代理、再优雅退出重开）；随后设置大小写两组 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 及 `NO_PROXY`，最后 `execve` 官方二进制。
 
 没有独立常驻服务；启动器进程被官方进程替代。环境变量只影响该进程及其子进程，不写入整机环境。Go `ProxyFromEnvironment` 使用 HTTP(S) 与 NO_PROXY；同时提供 ALL_PROXY 是给其他可能读取它的组件使用。Go 的代理匹配支持 NO_PROXY 的 IP CIDR，但这不代表 Chromium 的所有网络请求也遵循同样规则。
 

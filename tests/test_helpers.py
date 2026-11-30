@@ -623,6 +623,81 @@ class LauncherTests(unittest.TestCase):
             raise subprocess.TimeoutExpired(args, kwargs['timeout'])
         self.assertEqual(l.find_proxy('', run), (None, True))
 
+    def test_custom_proxy_parsing_enforces_loopback_and_formats(self):
+        self.assertEqual(l.parse_custom_proxy('10808'),
+                         [('http', '127.0.0.1', 10808), ('socks5h', '127.0.0.1', 10808)])
+        self.assertEqual(l.parse_custom_proxy('localhost:6152'),
+                         [('http', '127.0.0.1', 6152), ('socks5h', '127.0.0.1', 6152)])
+        self.assertEqual(l.parse_custom_proxy('[::1]:1080'),
+                         [('http', '[::1]', 1080), ('socks5h', '[::1]', 1080)])
+        self.assertEqual(l.parse_custom_proxy('socks5://127.0.0.1:10808'),
+                         [('socks5h', '127.0.0.1', 10808)])
+        self.assertEqual(l.parse_custom_proxy('https://127.0.0.1:7890/'),
+                         [('http', '127.0.0.1', 7890)])
+        for invalid in ('0', '70000', '192.168.1.5:7890', 'http://user:pw@127.0.0.1:7890', '::1:1080', 'bad'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                l.parse_custom_proxy(invalid)
+
+    def test_custom_proxy_storage_permissions_clear_and_symlink_rejection(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            l.save_custom_proxy(root, '10808')
+            proxy_file = root / 'proxy.txt'
+            self.assertEqual(proxy_file.stat().st_mode & 0o777, 0o600)
+            raw, entries = l.load_custom_proxy(root)
+            self.assertEqual(raw, '10808')
+            self.assertEqual(entries[0], ('http', '127.0.0.1', 10808))
+            c = l.candidates('HTTPEnable : 1\nHTTPProxy : 127.0.0.1\nHTTPPort : 7890\n', entries)
+            self.assertEqual(c[0], ('http', '127.0.0.1', 10808))
+            self.assertNotIn(('http', '127.0.0.1', 9090), c)
+            l.save_custom_proxy(root, '   ')
+            self.assertFalse(proxy_file.exists())
+            target = root / 'outside.txt'
+            target.write_text('7890')
+            proxy_file.symlink_to(target)
+            with self.assertRaises(RuntimeError):
+                l.load_custom_proxy(root)
+            with self.assertRaises(RuntimeError):
+                l.save_custom_proxy(root, '7890')
+
+    def test_probe_proxy_reports_exact_responded_endpoints(self):
+        def run(args, **kwargs):
+            if args[0].endswith('/nc'):
+                return subprocess.CompletedProcess(args, 0 if args[-1] in ('6152', '12000') else 1, '', '')
+            return subprocess.CompletedProcess(args, 28, '', 'timeout')
+        proxy, responded = l.probe_proxy('', run)
+        self.assertIsNone(proxy)
+        self.assertEqual(responded, ['127.0.0.1:6152', '127.0.0.1:12000'])
+
+    def test_unproxied_instance_relaunch_checks_proxy_before_stopping_and_execs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            fake_exec = home / 'Antigravity'
+            fake_exec.write_text('#!/bin/sh\n')
+            fake_exec.chmod(0o755)
+            exec_calls = []
+            with patch.object(l, 'prepare_state_root', return_value=home), \
+                 patch.object(l, 'EXEC', fake_exec), \
+                 patch.object(l, 'pids', return_value=[4321]), \
+                 patch.object(l, 'known_session', return_value=False), \
+                 patch.object(l, 'shipit_active', return_value=False), \
+                 patch.object(l, 'process_birth', return_value='birth-now'), \
+                 patch.object(l, 'ask_relaunch', return_value='退出并带代理重开'):
+                # 1. If proxy resolution fails/cancels, existing window MUST NOT be stopped.
+                with patch.object(l, 'resolve_proxy', side_effect=l.HandledExit()), \
+                     patch.object(l, 'stop_existing') as stop_mock:
+                    self.assertEqual(l.main(), 1)
+                    stop_mock.assert_not_called()
+                # 2. When proxy resolves, stop_existing runs and os.execve receives proxy env.
+                with patch.object(l, 'resolve_proxy', return_value='http://127.0.0.1:10808'), \
+                     patch.object(l, 'stop_existing') as stop_mock, \
+                     patch.object(l.os, 'execve', side_effect=lambda p, a, e: exec_calls.append((p, a, e))):
+                    l.main()
+                    stop_mock.assert_called_once()
+                    self.assertEqual(len(exec_calls), 1)
+                    self.assertEqual(exec_calls[0][2]['HTTPS_PROXY'], 'http://127.0.0.1:10808')
+                    self.assertIn('127.0.0.1', exec_calls[0][2]['NO_PROXY'])
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
