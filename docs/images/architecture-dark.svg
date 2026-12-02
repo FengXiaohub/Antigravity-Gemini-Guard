@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" width="1200" height="620">
+  <rect x="1" y="1" width="1198" height="618" rx="20" fill="#0D1117" stroke="#283241" stroke-width="2"/>
+
+  <!-- Section 1 Title -->
+  <text x="44" y="46" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="18" font-weight="700" fill="#E8EEF5">改版前后对比：从「额外包装启动器」到「零图标后台守护」</text>
+
+  <!-- Old v1 Card -->
+  <rect x="44" y="64" width="542" height="148" rx="14" fill="#10161E" stroke="#283241" stroke-width="1.2"/>
+  <rect x="64" y="82" width="128" height="24" rx="6" fill="#2C1618" stroke="#5E272A"/>
+  <text x="128" y="98" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" font-weight="600" fill="#F85149">旧版 v1 · 启动器模式</text>
+  <text x="64" y="130" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" fill="#96A3B5">• 在 ~/Applications 额外生成「Antigravity 代理启动」与「agy update」两个图标</text>
+  <text x="64" y="156" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" fill="#96A3B5">• 从 Dock / Spotlight 误点原版图标或官方自更新重启后，代理环境变量即丢失</text>
+  <text x="64" y="182" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" fill="#96A3B5">• 仅针对 Antigravity 注入环境变量，未覆盖官方 Gemini.app 桌面端</text>
+
+  <!-- New v2 Card -->
+  <rect x="614" y="64" width="542" height="148" rx="14" fill="#151B23" stroke="#245832" stroke-width="1.5"/>
+  <rect x="634" y="82" width="146" height="24" rx="6" fill="#132A1C" stroke="#245832"/>
+  <text x="707" y="98" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" font-weight="700" fill="#3FB950">新版 v2 · 无感守护模式</text>
+  <text x="634" y="130" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" font-weight="500" fill="#E8EEF5">• 用户目录 0 个多余图标（自动清理旧助手，安装完成后可直接删除下载文件夹）</text>
+  <text x="634" y="156" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" font-weight="500" fill="#E8EEF5">• 任意入口直点原装 Gemini.app 与 Antigravity.app 自动生效，官方更新不断连</text>
+  <text x="634" y="182" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" font-weight="500" fill="#E8EEF5">• 仅汉化版 Antigravity 在退出且有官方新版就绪时轻提示一次安全升级与回滚</text>
+
+  <!-- Divider -->
+  <line x1="44" y1="236" x2="1156" y2="236" stroke="#283241" stroke-width="1"/>
+
+  <!-- Section 2 Title -->
+  <text x="44" y="272" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="18" font-weight="700" fill="#E8EEF5">进程级分流与智能退让架构（不碰系统全局路由，保留本地回环）</text>
+
+  <!-- Column 1: Official Apps -->
+  <rect x="44" y="296" width="268" height="280" rx="14" fill="#151B23" stroke="#283241" stroke-width="1.5"/>
+  <text x="66" y="328" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="15" font-weight="700" fill="#E8EEF5">原装官方客户端（零改包）</text>
+  <text x="66" y="348" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="11.5" fill="#6B788A">Google Team ID: EQHXZ8M8AV</text>
+
+  <rect x="66" y="368" width="224" height="78" rx="10" fill="#1C2430" stroke="#283241"/>
+  <text x="84" y="396" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="14" font-weight="700" fill="#E8EEF5">/Applications/Gemini.app</text>
+  <text x="84" y="418" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="11.5" fill="#96A3B5">Gemini · agy · WebKit</text>
+  <text x="84" y="435" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="11.5" fill="#6B788A">桌面问答与多模态客户端</text>
+
+  <rect x="66" y="462" width="224" height="92" rx="10" fill="#1C2430" stroke="#283241"/>
+  <text x="82" y="490" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" font-weight="700" fill="#E8EEF5">/Applications/Antigravity.app</text>
+  <text x="82" y="512" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="10.8" fill="#96A3B5">Antigravity · language_server</text>
+  <text x="82" y="532" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="11.5" fill="#6B788A">Go 后台登录、Agent 与 MCP 通道</text>
+
+  <!-- Arrow Col 1 -> Col 2 -->
+  <line x1="312" y1="436" x2="386" y2="436" stroke="#4796FF" stroke-width="2.2"/>
+  <polygon points="392,436 382,430 382,442" fill="#4796FF"/>
+  <text x="350" y="424" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="11.5" fill="#96A3B5">按进程名匹配</text>
+
+  <!-- Column 2: Guard + ProxyBridge -->
+  <rect x="394" y="296" width="332" height="280" rx="14" fill="#151B23" stroke="#28528A" stroke-width="1.5"/>
+  <text x="418" y="328" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="15" font-weight="700" fill="#E8EEF5">后台守护与透明网络扩展</text>
+  <text x="418" y="348" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="10.5" fill="#6B788A">Application Support/AntigravityHelper/guard</text>
+
+  <rect x="418" y="366" width="284" height="88" rx="10" fill="#162844" stroke="#28528A"/>
+  <text x="436" y="392" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="14" font-weight="700" fill="#4796FF">Proxy Guard (用户级 LaunchAgent)</text>
+  <text x="436" y="414" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" fill="#E8EEF5">• 实时探测代理连通 (generate_204) 与休眠重检</text>
+  <text x="436" y="434" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" fill="#E8EEF5">• 自动修复 macOS proxybypassdomains 粘连</text>
+
+  <line x1="560" y1="454" x2="560" y2="474" stroke="#4796FF" stroke-width="2"/>
+  <text x="626" y="468" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="11" fill="#96A3B5">stdin 内存管道</text>
+
+  <rect x="418" y="474" width="284" height="82" rx="10" fill="#1C2430" stroke="#38465B"/>
+  <text x="436" y="500" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="14" font-weight="700" fill="#E8EEF5">ProxyBridge 系统网络扩展</text>
+  <text x="436" y="520" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="11.5" fill="#96A3B5">Apple 公证 Team ID: L4HJT32Z59</text>
+  <text x="436" y="540" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="11" fill="#6B788A">dnsEnabled:false · sendDomain:false</text>
+
+  <!-- Arrows Col 2 -> Col 3 (Three branches) -->
+  <!-- Top Branch: Loopback -->
+  <path d="M726 365 L768 365 L768 342 L804 342" fill="none" stroke="#3FB950" stroke-width="2"/>
+  <polygon points="810,342 800,336 800,348" fill="#3FB950"/>
+
+  <!-- Mid Branch: Local Proxy -->
+  <line x1="726" y1="436" x2="804" y2="436" stroke="#4796FF" stroke-width="2.2"/>
+  <polygon points="810,436 800,430 800,442" fill="#4796FF"/>
+
+  <!-- Bottom Branch: TUN VPN / Off -->
+  <path d="M726 510 L768 510 L768 532 L804 532" fill="none" stroke="#D29922" stroke-width="2" stroke-dasharray="5 3"/>
+  <polygon points="810,532 800,526 800,538" fill="#D29922"/>
+
+  <!-- Column 3: Three Traffic Destinations -->
+  <!-- Branch 1 Box -->
+  <rect x="812" y="296" width="344" height="84" rx="12" fill="#132A1C" stroke="#245832" stroke-width="1.2"/>
+  <text x="832" y="322" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" font-weight="700" fill="#3FB950">1. 本地回环 127.0.0.1 / ::1 → 强制纯直连</text>
+  <text x="832" y="344" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" fill="#E8EEF5">includeLocalhost: false，保护内置 LSP / UI 通信</text>
+  <text x="832" y="364" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" fill="#96A3B5">与本地开发端口不被代理劫持</text>
+
+  <!-- Branch 2 Box -->
+  <rect x="812" y="392" width="344" height="90" rx="12" fill="#151B23" stroke="#28528A" stroke-width="1.5"/>
+  <text x="832" y="418" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" font-weight="700" fill="#4796FF">2. 外网流量 → 三级本地代理自动发现</text>
+  <text x="832" y="440" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" fill="#E8EEF5">Tier 1 proxy.txt → Tier 2 scutil 动态端口 → Tier 3</text>
+  <text x="832" y="460" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" fill="#96A3B5">常见端口嗅探（HTTP 走 TCP / SOCKS5 走 BOTH）</text>
+
+  <!-- Branch 3 Box -->
+  <rect x="812" y="494" width="344" height="82" rx="12" fill="#2B2111" stroke="#5C441B" stroke-width="1.2"/>
+  <text x="832" y="520" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" font-weight="700" fill="#D29922">3. 切换全局 TUN VPN / 关代理 → 自动撤除</text>
+  <text x="832" y="542" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" fill="#E8EEF5">识别 utun* / ppp* 默认路由直连可达或打开 GUI</text>
+  <text x="832" y="562" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" fill="#96A3B5">时立即停止转发，零路由冲突</text>
+</svg>

@@ -143,6 +143,8 @@ def zip_info(path):
 
 
 class Updater:
+    GUARD_LABEL = 'io.github.fengxiaohub.antigravity-proxy-guard'
+
     def __init__(self, home=None, app=None):
         self.home = Path.home() if home is None else Path(home)
         self.app = Path('/Applications/Antigravity.app') if app is None else Path(app)
@@ -151,9 +153,21 @@ class Updater:
         self.cache = self.home / 'Library/Caches/com.google.antigravity'
         self.shipit = self.home / 'Library/Caches/com.google.antigravity.ShipIt'
         self.launcher = self.home / 'Applications/Antigravity 代理启动.app'
+        self.guard_plist = self.home / 'Library/LaunchAgents' / (self.GUARD_LABEL + '.plist')
+        self.guard_script = self.root / 'guard/guard/proxy_guard.py'
         self.journal = self.root / 'transaction.json'
         self.plan = self.root / 'plan.json'
         self.last = self.root / 'last-update.json'
+
+    def has_guard(self):
+        return self.guard_plist.is_file() and self.guard_script.is_file()
+
+    def relaunch_target(self):
+        if (self.launcher / 'Contents/MacOS/launch').is_file():
+            return self.launcher
+        if self.has_guard():
+            return self.app
+        return None
 
     def run(self, args, timeout=90):
         return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
@@ -293,7 +307,7 @@ class Updater:
         state = read_json(self.journal)
         old = self.owned_path(state['old'])
         if self.app_processes(backend=True) or self.installer_active():
-            raise Failure('上次更新未完成。请先正常退出 Antigravity，等官方更新结束后，再双击本图标恢复。')
+            raise Failure('上次更新未完成。请先正常退出 Antigravity，等官方更新结束后再重新执行更新或恢复检查。')
         if old.exists():
             self.restore(state)
             return 'RECOVERED ' + state['before']
@@ -447,8 +461,8 @@ class Updater:
             self.validate(candidate, plan['after'])
             if version(plan['after']) <= version(current) or fingerprint(candidate) != plan['digest']:
                 raise Failure('更新包与刚才确认的内容不一致，请重新检查。')
-            if not (self.launcher / 'Contents/MacOS/launch').is_file():
-                raise Failure('原来的代理启动器不见了，未进行更新。请联系维护人员恢复启动器。')
+            if self.relaunch_target() is None:
+                raise Failure('未找到后台代理守护或原来的代理启动器，未进行更新。请重新运行安装脚本或恢复启动器。')
             if self.installer_active():
                 raise Failure('官方更新器正在运行，请等它完成后重试。')
             if len({self.app.stat().st_dev, candidate.stat().st_dev, self.root.stat().st_dev}) != 1:
@@ -485,9 +499,9 @@ class Updater:
                         raise
                     self.discard_unstarted(transaction, token)
                     raise Failure('macOS 拒绝移动 Antigravity，本次未替换任何文件，原版本保持不变。'
-                                  '请在「系统设置 → 隐私与安全性 → App 管理」中允许「agy update」，'
-                                  '或确认 /Applications/Antigravity.app 不属于其他账户后，再双击「agy update」重试。'
-                                  'Antigravity 已退出，可先用原来的代理启动图标重新打开。') from exc
+                                  '请在「系统设置 → 隐私与安全性 → App 管理」中允许终端或对应更新程序修改应用程序，'
+                                  '或确认 /Applications/Antigravity.app 不属于其他账户后重试。'
+                                  'Antigravity 已退出，可直接从「应用程序」中点击原装 Antigravity 重新打开。') from exc
                 if self.installer_active() or self.app.exists():
                     raise Failure('官方更新器或其他进程正在改动应用，停止本次更新。')
                 durable_move(candidate, self.app)
@@ -509,9 +523,10 @@ class Updater:
             self.journal.unlink()
             self.plan.unlink()
             self.log('installed and verified ' + current + ' -> ' + plan['after'])
-        # Release the short operation lock before invoking the existing launcher.
+        # Release the short operation lock before invoking the existing launcher or official app.
         try:
-            result = self.run(['/usr/bin/open', str(self.launcher)], timeout=10)
+            target = self.relaunch_target() or self.launcher
+            result = self.run(['/usr/bin/open', str(target)], timeout=10)
             ready = result.returncode == 0 and self.wait_ready()
         except Exception:
             ready = False
@@ -597,7 +612,8 @@ class Updater:
             state['phase'] = 'restoring'
             atomic_json(self.journal, state)
             self.restore(state)
-        result = self.run(['/usr/bin/open', str(self.launcher)], timeout=10)
+        target = self.relaunch_target() or self.launcher
+        result = self.run(['/usr/bin/open', str(target)], timeout=10)
         return ('RESTORED ' if result.returncode == 0 else 'RESTORED_CLOSED ') + state['before']
 
 
@@ -607,7 +623,7 @@ def main(argv):
              (mode in ('install', 'rollback') and len(argv) == 3 and
               re.fullmatch('[0-9a-f]{32}', argv[2])))
     if not valid:
-        print('FAIL 不支持的操作，请直接双击原来的 agy update 图标。')
+        print('FAIL 不支持的操作，请通过 proxy_guard.py update / rollback（或可选的 agy update 助手）执行。')
         return 0
     updater = Updater()
     try:

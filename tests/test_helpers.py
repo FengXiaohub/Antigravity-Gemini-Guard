@@ -42,6 +42,7 @@ class FakeUpdater(u.Updater):
         self.stopped = False
         self.fail_postcheck = False
         self.external_installer = False
+        self.opened = []
 
     def validate(self, path, expected=None, assess=True, official=True):
         found = fake_info(path)['CFBundleShortVersionString']
@@ -64,6 +65,7 @@ class FakeUpdater(u.Updater):
     def run(self, args, timeout=90):
         if args[0] != '/usr/bin/open':
             raise AssertionError('Unexpected real command in isolated test: ' + str(args))
+        self.opened.append(args[1])
         return subprocess.CompletedProcess(args, 0, '', '')
 
     def backend_ready_now(self):
@@ -175,6 +177,17 @@ class TransactionTests(unittest.TestCase):
             self.helper.install(self.token)
         self.assertFalse(self.helper.stopped)
         self.assert_old_intact()
+
+    def test_proxy_guard_allows_update_and_relaunch_without_legacy_launcher(self):
+        (self.helper.launcher / 'Contents/MacOS/launch').unlink()
+        self.helper.guard_plist.parent.mkdir(parents=True, exist_ok=True)
+        self.helper.guard_plist.write_text('plist')
+        self.helper.guard_script.parent.mkdir(parents=True, exist_ok=True)
+        self.helper.guard_script.write_text('#!/usr/bin/python3\n')
+        self.assertEqual(self.helper.install(self.token), 'OK 2.36.0')
+        self.assertEqual(self.helper.opened[-1], str(self.app))
+        self.assertEqual(self.helper.rollback(self.token), 'RESTORED 2.35.1')
+        self.assertEqual(self.helper.opened[-1], str(self.app))
 
     def test_shipit_competition_does_not_move(self):
         self.helper.external_installer = True

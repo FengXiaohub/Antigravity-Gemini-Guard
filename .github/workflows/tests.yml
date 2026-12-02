@@ -11,6 +11,8 @@ jobs:
         run: |
           /bin/sh -n install.sh
           /bin/sh -n Install.command
+          /bin/sh -n uninstall.sh
+          /bin/sh -n Uninstall.command
           /bin/sh -n launcher/launch
           /bin/sh -n updater/install.sh
       - name: Isolated regression tests

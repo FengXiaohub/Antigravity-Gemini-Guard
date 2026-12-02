@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 410" width="1200" height="410">
+  <rect x="1" y="1" width="1198" height="408" rx="20" fill="#0D1117" stroke="#283241" stroke-width="2"/>
+
+  <text x="44" y="48" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="18" font-weight="700" fill="#E8EEF5">三步完成配置（全程无需手敲终端命令，仅首次安装需点开一次扩展开关）</text>
+
+  <!-- Step 1 Card -->
+  <rect x="44" y="72" width="352" height="302" rx="16" fill="#151B23" stroke="#283241" stroke-width="1.5"/>
+  <circle cx="76" cy="106" r="15" fill="#162844" stroke="#28528A"/>
+  <text x="76" y="111" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="13" font-weight="700" fill="#4796FF">1</text>
+  <text x="102" y="112" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="16" font-weight="700" fill="#E8EEF5">双击 Install.command</text>
+
+  <!-- Mini Finder Mock -->
+  <rect x="68" y="136" width="304" height="134" rx="10" fill="#1C2430" stroke="#283241"/>
+  <circle cx="84" cy="152" r="4" fill="#FF5F56"/>
+  <circle cx="96" cy="152" r="4" fill="#FFBD2E"/>
+  <circle cx="108" cy="152" r="4" fill="#27C93F"/>
+  <text x="220" y="156" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="11" fill="#6B788A">访达 · 解压文件夹</text>
+  <line x1="68" y1="166" x2="372" y2="166" stroke="#283241"/>
+
+  <rect x="84" y="180" width="272" height="36" rx="8" fill="#162844" stroke="#28528A"/>
+  <text x="102" y="203" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="13" font-weight="700" fill="#4796FF">&gt;_  Install.command</text>
+  <text x="340" y="202" text-anchor="end" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="11.5" font-weight="600" fill="#4796FF">双击安装</text>
+
+  <rect x="84" y="224" width="272" height="32" rx="8" fill="#151B23" stroke="#283241"/>
+  <text x="102" y="245" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12.5" fill="#96A3B5">&gt;_  Uninstall.command</text>
+  <text x="340" y="244" text-anchor="end" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="11" fill="#6B788A">随时卸载</text>
+
+  <text x="68" y="300" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12.5" fill="#96A3B5">自动部署后台守护并清理旧版辅助图标。</text>
+  <text x="68" y="322" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12.5" fill="#96A3B5">若遇拦截提示，右键「打开」即可；</text>
+  <text x="68" y="344" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12.5" font-weight="600" fill="#E8EEF5">安装成功后可直接删除整个下载文件夹。</text>
+
+  <!-- Step 2 Card -->
+  <rect x="424" y="72" width="352" height="302" rx="16" fill="#151B23" stroke="#28528A" stroke-width="1.5"/>
+  <circle cx="456" cy="106" r="15" fill="#162844" stroke="#28528A"/>
+  <text x="456" y="111" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="13" font-weight="700" fill="#4796FF">2</text>
+  <text x="482" y="112" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="16" font-weight="700" fill="#E8EEF5">首次开启网络扩展开关</text>
+
+  <!-- Mini System Settings Mock -->
+  <rect x="448" y="136" width="304" height="134" rx="10" fill="#1C2430" stroke="#283241"/>
+  <text x="464" y="157" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="11.5" font-weight="600" fill="#96A3B5">系统设置 &gt; 通用 &gt; 登录项与扩展 &gt; 网络扩展</text>
+  <line x1="448" y1="168" x2="752" y2="168" stroke="#283241"/>
+
+  <rect x="464" y="184" width="272" height="50" rx="10" fill="#151B23" stroke="#245832" stroke-width="1.2"/>
+  <rect x="478" y="195" width="28" height="28" rx="7" fill="#4796FF"/>
+  <text x="492" y="214" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="13" font-weight="700" fill="#FFFFFF">P</text>
+  <text x="516" y="207" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" font-weight="700" fill="#E8EEF5">ProxyBridge</text>
+  <text x="516" y="224" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="11" fill="#3FB950">已启用网络扩展</text>
+  <!-- macOS Toggle ON -->
+  <rect x="684" y="198" width="38" height="22" rx="11" fill="#4796FF"/>
+  <circle cx="711" cy="209" r="9" fill="#FFFFFF"/>
+
+  <text x="464" y="255" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="11" fill="#6B788A">提示：登录项里的 GeminiAppLauncher 可按需关闭</text>
+
+  <text x="448" y="300" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12.5" fill="#96A3B5">若本机未装 ProxyBridge，脚本会从官方渠道拉取</text>
+  <text x="448" y="322" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12.5" fill="#96A3B5">并校验 L4HJT32Z59 签名；打开此开关后守护立即</text>
+  <text x="448" y="344" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12.5" font-weight="600" fill="#E8EEF5">进入 active 状态，后续开机自动静默运行。</text>
+
+  <!-- Step 3 Card -->
+  <rect x="804" y="72" width="352" height="302" rx="16" fill="#151B23" stroke="#283241" stroke-width="1.5"/>
+  <circle cx="836" cy="106" r="15" fill="#132A1C" stroke="#245832"/>
+  <text x="836" y="111" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="13" font-weight="700" fill="#3FB950">3</text>
+  <text x="862" y="112" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="16" font-weight="700" fill="#E8EEF5">日常直接点击原装应用</text>
+
+  <!-- Daily Usage Summary -->
+  <rect x="828" y="136" width="304" height="62" rx="10" fill="#132A1C" stroke="#245832"/>
+  <text x="844" y="161" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13" font-weight="700" fill="#3FB950">原装未修改客户端</text>
+  <text x="844" y="182" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" fill="#E8EEF5">直接点图标使用，勾选官方「自动更新」即可</text>
+
+  <rect x="828" y="208" width="304" height="62" rx="10" fill="#1C2430" stroke="#283241"/>
+  <text x="844" y="233" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13" font-weight="700" fill="#E8EEF5">静态中文汉化版 Antigravity</text>
+  <text x="844" y="254" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12" fill="#96A3B5">退出应用时若检测到官方新版，自动轻弹升级提示</text>
+
+  <text x="828" y="300" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12.5" fill="#96A3B5">日常支持开系统代理、仅开本地代理端口或切全局</text>
+  <text x="828" y="322" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12.5" fill="#96A3B5">VPN；关闭代理后转发规则自动清空，不影响任何</text>
+  <text x="828" y="344" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="12.5" font-weight="600" fill="#E8EEF5">其他软件与局域网远程连接。</text>
+</svg>

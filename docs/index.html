@@ -3,228 +3,249 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Antigravity 代理启动 · 不用 TUN，也能让 Antigravity 正常联网</title>
-<meta name="description" content="两个 macOS 小工具：让 Google Antigravity 在规则模式 + 系统代理下正常登录与使用 Agent，无需开启 TUN；并按正确顺序安装 Antigravity 更新。">
+<title>Antigravity-Gemini-Guard — macOS 原装应用无感代理守护</title>
+<meta name="description" content="面向 macOS 的 Gemini.app 与 Antigravity.app 后台无感代理守护工具。用户目录零多余图标，不改官方应用签名，自动适配 HTTP/SOCKS5 本地代理与全局 TUN VPN。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Antigravity-Gemini-Guard">
+<meta property="og:description" content="直接点击原装 Gemini.app 与 Antigravity.app 图标，本地代理与全局 VPN 自动切换，用户目录零多余图标。">
+<meta property="og:url" content="https://fengxiaohub.github.io/Antigravity-Gemini-Guard/">
+<meta property="og:image" content="https://fengxiaohub.github.io/Antigravity-Gemini-Guard/images/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
 <style>
-  :root{
-    --bg:#0b1017; --panel:#121a24; --panel2:#0f1620; --line:#1f2b38;
-    --text:#e6edf3; --dim:#93a4b5; --accent:#4da3ff; --accent2:#7c5cff;
-    --ok:#3fb950; --warn:#d29922;
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f8fa;
+    --surface: #ffffff;
+    --surface-subtle: #eff2f6;
+    --border: #d5dce4;
+    --ink: #141921;
+    --sub: #4d5968;
+    --muted: #6e7c8f;
+    --accent: #0969da;
+    --accent-bg: #e7f1fe;
+    --accent-border: #9cc4fa;
+    --ok: #1a7f37;
+    --warn-bg: #fff8e6;
+    --warn-border: #e5c06b;
+    --code-bg: #eef2f7;
   }
-  *{box-sizing:border-box}
-  html,body{margin:0;padding:0}
-  body{
-    background:var(--bg); color:var(--text);
-    font-family:-apple-system,BlinkMacSystemFont,"SF Pro SC","PingFang SC","Helvetica Neue",Arial,sans-serif;
-    line-height:1.7; -webkit-font-smoothing:antialiased;
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --surface: #151b23;
+      --surface-subtle: #10161e;
+      --border: #283241;
+      --ink: #e8eef5;
+      --sub: #96a3b5;
+      --muted: #6b788a;
+      --accent: #4796ff;
+      --accent-bg: #162844;
+      --accent-border: #28528a;
+      --ok: #3fb950;
+      --warn-bg: rgba(210, 153, 34, 0.1);
+      --warn-border: rgba(210, 153, 34, 0.36);
+      --code-bg: #1a222d;
+    }
   }
-  a{color:var(--accent);text-decoration:none}
-  a:hover{text-decoration:underline}
-  .wrap{max-width:880px;margin:0 auto;padding:0 22px}
-  header{padding:72px 0 48px;border-bottom:1px solid var(--line)}
-  .badge{display:inline-block;font-size:12px;letter-spacing:.08em;color:var(--dim);
-    border:1px solid var(--line);border-radius:999px;padding:4px 12px;margin-bottom:20px}
-  h1{font-size:40px;line-height:1.25;margin:0 0 14px;letter-spacing:-.02em}
-  h1 .grad{background:linear-gradient(90deg,var(--accent),var(--accent2));
-    -webkit-background-clip:text;background-clip:text;color:transparent}
-  .lede{font-size:17px;color:var(--dim);margin:0 0 26px;max-width:680px}
-  .cta{display:flex;gap:12px;flex-wrap:wrap}
-  .btn{display:inline-block;padding:10px 18px;border-radius:10px;font-size:14px;font-weight:600}
-  .btn.primary{background:var(--accent);color:#06101c}
-  .btn.ghost{border:1px solid var(--line);color:var(--text)}
-  .btn:hover{text-decoration:none;filter:brightness(1.08)}
-  section{padding:44px 0;border-bottom:1px solid var(--line)}
-  h2{font-size:22px;margin:0 0 18px;letter-spacing:-.01em}
-  h3{font-size:16px;margin:24px 0 8px}
-  p{margin:0 0 14px}
-  .dim{color:var(--dim)}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  @media(max-width:700px){.grid{grid-template-columns:1fr}}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
-  .card h3{margin-top:0}
-  .card .tag{font-size:12px;color:var(--dim)}
-  table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 6px}
-  th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}
-  th{color:var(--dim);font-weight:600;font-size:13px}
-  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-  code{background:#18212c;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
-  pre{background:var(--panel2);border:1px solid var(--line);border-radius:12px;
-    padding:16px 18px;overflow:auto;font-size:13px;line-height:1.6}
-  pre code{background:none;border:none;padding:0}
-  ol,ul{padding-left:22px;margin:0 0 14px}
-  li{margin:6px 0}
-  .flow{list-style:none;padding:0;counter-reset:s}
-  .flow li{position:relative;padding:10px 0 10px 44px;border-bottom:1px dashed var(--line);counter-increment:s}
-  .flow li:last-child{border-bottom:none}
-  .flow li::before{content:counter(s);position:absolute;left:0;top:12px;width:26px;height:26px;
-    border-radius:50%;background:#1b2735;border:1px solid var(--line);color:var(--accent);
-    font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
-  .note{background:rgba(77,163,255,.08);border:1px solid rgba(77,163,255,.28);
-    border-radius:12px;padding:14px 16px;font-size:14px;margin:16px 0}
-  .note.warn{background:rgba(210,153,34,.08);border-color:rgba(210,153,34,.3)}
-  footer{padding:34px 0 60px;color:var(--dim);font-size:13px}
-  .kbd{font-family:ui-monospace,monospace;background:#18212c;border:1px solid var(--line);
-    border-bottom-width:2px;border-radius:5px;padding:0 5px;font-size:12px}
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 48px 0 36px; border-bottom: 1px solid var(--border); }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .brand { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    display: inline-block;
+    padding: 9px 16px;
+    border-radius: 9px;
+    font-size: 14px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    color: var(--ink);
+    background: var(--surface);
+  }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  .btn:hover { text-decoration: none; opacity: 0.92; }
+  .diagram { margin: 18px 0 6px; }
+  .diagram img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 16px;
+  }
+  section { padding: 40px 0; border-bottom: 1px solid var(--border); }
+  h1 { font-size: 32px; line-height: 1.3; margin: 0 0 12px; letter-spacing: -0.02em; }
+  h2 { font-size: 22px; line-height: 1.35; margin: 0 0 16px; letter-spacing: -0.01em; }
+  h3 { font-size: 16px; margin: 0 0 8px; }
+  p { margin: 0 0 14px; color: var(--sub); max-width: 76ch; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 18px;
+  }
+  @media (max-width: 720px) {
+    .grid { grid-template-columns: 1fr; }
+    h1 { font-size: 26px; }
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+  }
+  .panel p:last-child { margin-bottom: 0; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+  pre {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    overflow-x: auto;
+    font-size: 13px;
+    line-height: 1.6;
+    margin: 14px 0;
+  }
+  pre code { background: none; border: none; padding: 0; }
+  ul, ol { padding-left: 22px; margin: 0 0 14px; color: var(--sub); }
+  li { margin: 6px 0; max-width: 76ch; }
+  li strong { color: var(--ink); }
+  .callout {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    font-size: 14.5px;
+    color: var(--ink);
+  }
+  footer { padding: 32px 0 56px; color: var(--muted); font-size: 13.5px; }
 </style>
 </head>
 <body>
 
 <header>
   <div class="wrap">
-    <span class="badge">macOS · 非补丁零改动 · 无需 sudo · 无常驻后台</span>
-    <h1>不用 TUN，也能让 <span class="grad">Antigravity</span><br>正常登录与使用 Agent</h1>
-    <p class="lede">
-      非破解补丁、不改客户端任何文件、也不用每次开终端挂小尾巴。
-      为官方客户端在启动瞬间注入本地代理（甚至可关掉系统代理，只让 Antigravity 单独走代理），并安全安装已下载的官方更新包。
-    </p>
-    <div class="cta">
-      <a class="btn primary" href="https://github.com/FengXiaohub/antigravity-proxy-launcher">查看源码</a>
-      <a class="btn ghost" href="#install">安装方式</a>
-      <a class="btn ghost" href="#localization">中文汉化兼容</a>
+    <div class="topbar">
+      <div class="brand">Antigravity-Gemini-Guard</div>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard">GitHub 仓库与下载</a>
+        <a class="btn" href="#setup">三步安装指南</a>
+        <a class="btn" href="#architecture">分流原理</a>
+        <a class="btn" href="#codemode">CodeMode 说明</a>
+      </div>
+    </div>
+
+    <div class="diagram">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="images/hero-dark.svg">
+        <source media="(prefers-color-scheme: light)" srcset="images/hero-light.svg">
+        <img alt="Antigravity-Gemini-Guard 头图" src="images/hero-dark.svg">
+      </picture>
     </div>
   </div>
 </header>
 
-<section>
+<section id="architecture">
   <div class="wrap">
-    <h2>问题出在哪</h2>
+    <h2>从「额外启动图标」升级为「零图标后台守护」</h2>
     <p>
-      Antigravity 的登录与 Agent 通道不在主界面进程里，而由独立后台进程负责：
+      安装后不在 <code>~/Applications</code> 生成任何启动器图标，也不改动官方 <code>/Applications/Gemini.app</code> 与 <code>/Applications/Antigravity.app</code> 的任何文件。
+      无论从访达、Dock、Spotlight 还是官方内置自更新重启拉起客户端，后台守护都会按进程自动接管外网代理流量，并保持 <code>127.0.0.1</code> / <code>::1</code> 本地回环纯直连。
     </p>
-    <pre><code>/Applications/Antigravity.app/Contents/Resources/bin/language_server</code></pre>
-    <p>
-      本机排查显示，这个 Go 后台通过环境变量使用代理；从官方图标启动时没有继承预期代理配置，
-      在受限网络下可能登录超时。代理启动器为它提供 <code>HTTP_PROXY</code>、<code>HTTPS_PROXY</code> 等变量。
-    </p>
-    <p>这一结论适用于本机验证过的版本，不保证未来版本仍使用相同路径或网络机制。</p>
-    <p class="dim">表现：窗口能打开，但登不上、Agent 用不了。</p>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <h2>为什么不用 TUN</h2>
-    <p>适合需要保持规则模式和系统代理，或希望避免新增虚拟网卡的用户。本工具不启用 TUN，也不改全局网络配置。</p>
-    <p class="dim">TUN 的表现取决于客户端和配置。Mihomo 支持多种协议栈及路由排除项，不能概括为全部使用 gVisor 或无法排除路由。
-      参见 <a href="https://wiki.metacubex.one/config/inbound/tun/">Mihomo 官方说明</a>。</p>
-    <div class="note">
-      <strong>所以本项目的取舍是：</strong>不碰整机网络，只调整一个进程启动瞬间的环境变量。
-      影响面被压缩到 Antigravity 一个 App。
+    <div class="diagram">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="images/architecture-dark.svg">
+        <source media="(prefers-color-scheme: light)" srcset="images/architecture-light.svg">
+        <img alt="改版对比与分流架构图" src="images/architecture-dark.svg">
+      </picture>
     </div>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <h2>两个工具</h2>
     <div class="grid">
-      <div class="card">
-        <h3>Antigravity 代理启动</h3>
-        <p class="tag">每次打开 Antigravity 时用</p>
-        <p>探测本地代理端口 → 验证真的能出网 → 注入环境变量 → <code>execve</code> 官方二进制。</p>
+      <div class="panel">
+        <h3>代理与全局 VPN 自动切换</h3>
+        <p>依次按 <code>proxy.txt</code> 自定义配置、<code>scutil --proxy</code> 动态系统代理、常见本地代理端口（Clash、Surge、V2Ray、Sing-box、Shadowsocks 等）自动探测并经 <code>generate_204</code> 验活；HTTP 代理走 <code>TCP</code>、SOCKS5 走 <code>BOTH</code>。当关闭代理或切换至 <code>utun*</code> 全局网卡型 VPN 时立即清空转发规则。</p>
       </div>
-      <div class="card">
-        <h3>agy update</h3>
-        <p class="tag">右上角出现「重启更新」时用</p>
-        <p>校验已下载的包 → 正常退出 → 整包替换 → 复验 → 失败尝试恢复。最多保留一份旧版原件。</p>
+      <div class="panel">
+        <h3>兼顾原装自更新与中文汉化版</h3>
+        <p>原装客户端直接开启官方「自动更新」即可无缝升级。若为 <code>Antigravity.app</code> 打过静态汉化补丁，日常运行零打扰；仅在主动退出应用且检测到通过 Google <code>EQHXZ8M8AV</code> 签名与公证的新版缓存时轻提示一次安全升级，并保留上一版回滚备份。</p>
       </div>
-    </div>
-    <p style="margin-top:16px" class="dim">双击才工作，没有独立常驻服务；启动器最终由官方进程替代。</p>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <h2>启动器是怎么做的</h2>
-    <ol class="flow">
-      <li>优先读取可选的自定义本机端口，或读取 <code>scutil --proxy</code> 系统代理端点（仅接受本机回环地址）</li>
-      <li>即使<strong>关掉系统代理与 TUN</strong>，也会自动回退探测常见本地端口（7890 / 7897 / 6152 / 1080 / 10808 / 12000 等，或弹窗一键指定端口），实现<strong>仅 Antigravity 单应用走代理</strong></li>
-      <li>逐个 <code>nc -z</code> 探活并用 <code>curl</code> 请求 <code>generate_204</code>，拿到 <code>204</code> 才放行；失败时直接列出实测端口</li>
-      <li>检查未完成更新与现有实例：若检测到误从原版图标或官方更新裸启的无代理窗口，可一键<strong>「退出并带代理重开」</strong></li>
-      <li>注入 6 个代理变量 + 内网 <code>NO_PROXY</code> 绕行，最后 <code>execve</code> 官方二进制（不挂终端窗口，不污染 <code>.zshrc</code>）</li>
-    </ol>
-    <div class="note warn">
-      <strong>为什么必须用 <code>execve</code>：</strong>
-      macOS 上的 <code>open --env KEY=VALUE</code> 在部分版本（实测 27.x）不会把变量传进被启动的 App，
-      而父进程 <code>execve</code> 的环境继承是确定的。
     </div>
   </div>
 </section>
 
-<section id="install">
+<section id="setup">
   <div class="wrap">
-    <h2>安装</h2>
+    <h2>安装与卸载（支持访达双击）</h2>
+    <div class="diagram">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="images/setup-guide-dark.svg">
+        <source media="(prefers-color-scheme: light)" srcset="images/setup-guide-light.svg">
+        <img alt="三步安装与网络扩展开启示意" src="images/setup-guide-dark.svg">
+      </picture>
+    </div>
     <ol>
-      <li>从 GitHub 的 <strong>Code → Download ZIP</strong> 下载并解压整个仓库。</li>
-      <li>双击 <strong>Install.command</strong>，终端窗口自动执行安装，结束后弹窗显示结果，无需输入命令。</li>
-      <li>结果显示成功后，使用自己 <code>~/Applications</code> 中原来的两个图标。</li>
+      <li>在 <a href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard">GitHub 仓库页</a> 点击 <strong>Code → Download ZIP</strong> 下载并解压。</li>
+      <li>在访达双击根目录的 <strong><code>Install.command</code></strong>（若遇系统拦截提示，右键选择「打开」）。安装完成后可直接删除解压文件夹。</li>
+      <li>首次安装若提示开启网络扩展，打开 <strong>系统设置 → 通用 → 登录项与扩展 → 网络扩展</strong>，将 <strong><code>ProxyBridge</code></strong> 开关拨至开启即可。</li>
     </ol>
-    <p>需先安装官方 Antigravity，并有可运行的 Apple 命令行工具与 Python 3。首次运行可能需要先完成 Apple 的命令行工具安装提示。</p>
-    <p>安装器先构建、验证，再原位替换助手；失败会尝试恢复。只注册原来的两个助手，不创建第二份可运行的 Antigravity。安装也会写入用户级恢复记录。</p>
-    <div class="note warn">当前实机验证范围为 macOS 27.2.1、Apple Silicon。本项目没有 Apple 开发者签名与公证，首次双击 Install.command 可能被 Gatekeeper 拦截：请右键「打开」，或到「系统设置 → 隐私与安全性」点「仍要打开」。不要执行 <code>spctl --master-disable</code> 关闭整机安全策略。更新时若需要「App 管理」权限，见 README 说明。</div>
+    <p>如需卸载，可双击 <code>Uninstall.command</code>，或直接在终端运行内置卸载命令：</p>
+    <pre><code>/usr/bin/python3 -B "$HOME/Library/Application Support/AntigravityHelper/guard/guard/proxy_guard.py" uninstall --remove-helpers</code></pre>
   </div>
 </section>
 
-<section id="localization">
+<section id="codemode">
   <div class="wrap">
-    <h2>装了中文汉化补丁能用吗？</h2>
-    <p>可以。<strong>已打静态汉化补丁（修改 <code>app.asar</code> / 本地重签名）的客户端无需先还原回英文</strong>，退出后直接双击 <strong>agy update</strong> 即可整包升级为最新 Google 官方签名版。</p>
-    <table>
-      <tr><th style="width:230px">汉化方式</th><th>代理启动</th><th>agy update 更新</th><th>更新后操作</th></tr>
-      <tr><td>扩展商店官方中文包（<code>Chinese (Simplified)</code>）</td><td>直接支持</td><td>直接支持</td><td>无需重装，语言包保留在用户目录</td></tr>
-      <tr><td>一键静态汉化补丁（修改 <code>app.asar</code> / 本地自签名）</td><td>直接支持</td><td><strong>直接支持（无需先还原）</strong></td><td>整包升级后会回到英文，按需重打一次补丁即可</td></tr>
-      <tr><td>需专属启动器开启调试端口的动态注入汉化</td><td>启动入口二选一（本工具不默认开调试端口）</td><td>直接支持</td><td>取决于对应工具</td></tr>
-    </table>
-    <div class="note">
-      <strong>提示：</strong>打过静态汉化补丁后，Antigravity 右上角自带的 <code>Reboot and Update</code> 常因原包签名改变而静默失败；退出客户端后用 <strong>agy update</strong> 即可直接安装已下载好的官方新包（旧版以完整文件指纹备份，万一失败可连同原汉化状态原样回滚）。之前装过旧版助手遇到过签名报错的用户，重新下载最新 ZIP 双击一次 <code>Install.command</code> 即可。
+    <h2>已知上游问题：Gemini.app 内置 CodeMode 黑灰屏说明</h2>
+    <div class="callout">
+      开启守护并自动修复 <code>proxybypassdomains</code> 后，<code>Gemini.app</code> 对话与内置网络进程均可正常连通。
+      但官方 <code>Gemini.app v1.150.3.1601</code>（内置 <code>agy 1.5.5</code>）点击右上角进入内置 CodeMode 时若出现深灰空白页，实测确认为上游客户端请求本地 <code>127.0.0.1</code> 时漏传 <code>#t=</code> bootstrap token、服务端同时将 <code>agy_ui_session</code> 设为 <code>HttpOnly</code> 触发前端 <code>Missing LS CSRF token cookie</code> 异常所致。
+      本工具不做二进制注入或改包；在官方新版本修复前，需要使用完整 IDE / Agent 功能请直接点击原版 <code>/Applications/Antigravity.app</code>。
     </div>
   </div>
 </section>
 
 <section>
   <div class="wrap">
-    <h2>常见弹窗与处理</h2>
-    <table>
-      <tr><th style="width:230px">弹窗</th><th>含义与处理</th></tr>
-      <tr><td>没有探测到可用的本机代理端口</td><td>系统代理与常见端口均未探活。打开代理客户端连接节点（开启系统代理，或点弹窗上的<strong>「指定本地端口…」</strong>直接填入代理监听端口，即可不开系统代理仅让 Antigravity 走代理）</td></tr>
-      <tr><td>本地端口 127.0.0.1:xxxx 有响应，但 Google 连接预检未成功</td><td>弹窗列出的端口通，但通过它请求 Google <code>generate_204</code> 超时或返回异常。确认代理节点可用后重试；若该端口是别的软件占用，点<strong>「指定本地端口…」</strong>填写正确的代理端口</td></tr>
-      <tr><td>检测到 Antigravity 已在运行，但无法确认由本启动器打开</td><td>例如从原版图标打开，或刚点了右上角官方 <code>Reboot and Update</code> 被裸启。若连接异常，直接点<strong>「退出并带代理重开」</strong>（会先验证代理可用再正常退出重开）</td></tr>
-      <tr><td>Antigravity 已在运行，但窗口没有激活</td><td>已有 Antigravity 进程，但启动器请求系统激活窗口失败。从 Dock 打开；若一直未响应，先正常退出再试</td></tr>
-      <tr><td>正在检查或安装更新</td><td>「agy update」正在占用操作锁。等更新窗口结束后再打开</td></tr>
-      <tr><td>上次更新尚未完成</td><td>发现未完成的更新记录（替换中途被打断）。先双击「agy update」恢复，再打开 Antigravity</td></tr>
-      <tr><td>没有找到可运行的 Antigravity</td><td>主程序缺失或不可执行。先双击「agy update」检查是否需要恢复旧版</td></tr>
-      <tr><td>没有找到已下载的新更新包（agy update）</td><td>本地没有已下载的更新包，不代表线上没有新版本。先让 Antigravity 检查并下载更新，再双击「agy update」</td></tr>
-    </table>
-    <h3>更新与换节点</h3>
+    <h2>隐私与安全边界</h2>
     <ul>
-      <li><strong>端口改变时，完全退出后用代理启动器重开。</strong>仅切换节点且端口不变，通常无需重启；连接可能短暂中断。</li>
-      <li>等任务完成、正常退出后，手动双击 <strong>agy update</strong>。它会请求通过代理启动器重开；官方的 Reboot and Update 按钮没有接到本工具。</li>
-    </ul>
-  </div>
-</section>
-
-<section>
-  <div class="wrap">
-    <h2>边界与安全</h2>
-    <ul>
-      <li><strong>不常驻</strong>：没有独立后台服务；更新恢复记录会保留在用户目录</li>
-      <li><strong>不改系统</strong>：不写系统代理、不改 DNS、不加开机自启、不动 <code>/etc</code></li>
-      <li><strong>不改包内文件</strong>：更新时整包替换，不修改 <code>app.asar</code>；新安装的更新包强制要求 Google Team ID、完整签名及公证凭证，旧版备份以完整文件指纹校验</li>
-      <li><strong>保留官方身份</strong>：官方 bundle ID 不变；系统会注册两个辅助工具自己的图标。旧版恢复原件不注册为第二个官方 App</li>
-      <li><strong>不收集数据</strong>：无网络上报；日志在 <code>~/Library/Logs/AntigravityHelper.log</code>，不含凭据</li>
-      <li><strong>卸载</strong>：先确认没有未完成更新，再删除两个助手。日志、恢复状态与一份旧版原件不会自动消失；清理路径见 README，勿删会话目录</li>
+      <li><strong>零账号数据接触：</strong>不读取 Google 登录态、OAuth Token、浏览器 Cookie 或 <code>~/.gemini</code> 会话目录。</li>
+      <li><strong>内存管道传递配置：</strong>发往 <code>ProxyBridge --cli</code> 的配置与 <code>curl</code> 探活认证凭据均只走内存标准输入管道，不落临时文件、不出现在 <code>ps</code> 进程参数中；日志统一掩码为 <code>***@127.0.0.1:port</code>。</li>
+      <li><strong>严格验证上游签名：</strong><code>ProxyBridge</code> 仅从官方 HTTPS 地址获取并核验开发者 Team ID <code>L4HJT32Z59</code>；Antigravity 更新仅接受 Google Team ID <code>EQHXZ8M8AV</code> 与 Apple 公证签名。</li>
     </ul>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
-    <p>
-      非官方本地辅助工具，与 Google 无关。启动时注入代理，更新时整包替换。<br>
-      已配置隔离回归测试，但修改后的完整真实升级、其他 Mac 和未来版本仍需验证。<br>
-      <a href="https://github.com/FengXiaohub/antigravity-proxy-launcher">GitHub</a> ·
-      <a href="https://github.com/FengXiaohub/antigravity-proxy-launcher/blob/main/LICENSE">MIT License</a>
-    </p>
+    非官方本地网络辅助工具，与 Google 无关联。采用 <a href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard/blob/main/LICENSE">MIT License</a> 开源 ·
+    <a href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard">FengXiaohub/Antigravity-Gemini-Guard</a>
   </div>
 </footer>
 

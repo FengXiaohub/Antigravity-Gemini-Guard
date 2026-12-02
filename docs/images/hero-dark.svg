@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420">
+  <defs>
+    <linearGradient id="gemGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2B7FFF"/>
+      <stop offset="100%" stop-color="#5B6CFF"/>
+    </linearGradient>
+    <linearGradient id="agyGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1F2937"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Frame -->
+  <rect x="1" y="1" width="1198" height="418" rx="20" fill="#0D1117" stroke="#283241" stroke-width="2"/>
+
+  <!-- Left Column: Identity & Value -->
+  <rect x="48" y="46" width="204" height="30" rx="15" fill="#162844" stroke="#28528A" stroke-width="1"/>
+  <circle cx="66" cy="61" r="4.5" fill="#3FB950"/>
+  <text x="80" y="66" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13" font-weight="600" fill="#4796FF">macOS 后台无感代理守护</text>
+
+  <text x="48" y="128" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="40" font-weight="700" letter-spacing="-0.6" fill="#E8EEF5">Antigravity-Gemini-Guard</text>
+  <text x="48" y="170" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="19" font-weight="500" fill="#96A3B5">直接点击原装应用图标，本地代理与全局 VPN 自动切换</text>
+
+  <text x="48" y="214" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="14.5" fill="#6B788A">不改官方客户端一字节、不在用户目录塞启动器图标、不挂终端窗口。</text>
+  <text x="48" y="238" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="14.5" fill="#6B788A">装完即可删掉安装包；原装客户端走官方更新，汉化版退出时轻提示升级。</text>
+
+  <!-- Feature Chips -->
+  <g transform="translate(48, 272)">
+    <rect x="0" y="0" width="186" height="36" rx="10" fill="#151B23" stroke="#283241"/>
+    <circle cx="18" cy="18" r="4" fill="#3FB950"/>
+    <text x="30" y="23" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13" font-weight="600" fill="#E8EEF5">~/Applications 零图标</text>
+
+    <rect x="198" y="0" width="198" height="36" rx="10" fill="#151B23" stroke="#283241"/>
+    <circle cx="216" cy="18" r="4" fill="#4796FF"/>
+    <text x="228" y="23" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13" font-weight="600" fill="#E8EEF5">HTTP / SOCKS5 自适应</text>
+
+    <rect x="408" y="0" width="194" height="36" rx="10" fill="#151B23" stroke="#283241"/>
+    <circle cx="426" cy="18" r="4" fill="#D29922"/>
+    <text x="438" y="23" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13" font-weight="600" fill="#E8EEF5">全局 TUN VPN 自动退让</text>
+  </g>
+
+  <text x="48" y="356" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="11.5" fill="#6B788A">LaunchAgent + ProxyBridge (L4HJT32Z59)  ·  Google Official Sign (EQHXZ8M8AV)</text>
+
+  <!-- Right Column: Visual macOS Dock + Guard Card -->
+  <rect x="704" y="44" width="448" height="332" rx="18" fill="#151B23" stroke="#283241" stroke-width="1.5"/>
+
+  <!-- Window Header -->
+  <circle cx="730" cy="68" r="5.5" fill="#FF5F56"/>
+  <circle cx="748" cy="68" r="5.5" fill="#FFBD2E"/>
+  <circle cx="766" cy="68" r="5.5" fill="#27C93F"/>
+  <text x="928" y="73" text-anchor="middle" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="12" fill="#6B788A">/Applications (原装直启)</text>
+  <line x1="704" y1="90" x2="1152" y2="90" stroke="#283241" stroke-width="1"/>
+
+  <!-- Dock Shelf -->
+  <rect x="744" y="114" width="368" height="128" rx="22" fill="#1B2330" stroke="#313E52" stroke-width="1.2"/>
+
+  <!-- Gemini App Icon -->
+  <g transform="translate(800, 128)">
+    <rect x="0" y="0" width="76" height="76" rx="18" fill="url(#gemGrad)"/>
+    <!-- Four-point star -->
+    <path d="M38 16 C40 31, 45 36, 60 38 C45 40, 40 45, 38 60 C36 45, 31 40, 16 38 C31 36, 36 31, 38 16 Z" fill="#FFFFFF"/>
+    <circle cx="68" cy="10" r="10" fill="#3FB950" stroke="#1B2330" stroke-width="2.5"/>
+    <path d="M63.5 10 L66.8 13.2 L72.8 7.2" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="38" y="98" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13" font-weight="600" fill="#E8EEF5">Gemini.app</text>
+  </g>
+
+  <!-- Antigravity App Icon -->
+  <g transform="translate(980, 128)">
+    <rect x="0" y="0" width="76" height="76" rx="18" fill="url(#agyGrad)" stroke="#334155" stroke-width="1"/>
+    <!-- Stylized A / Orbit mark -->
+    <path d="M38 18 L55 56 L46.5 56 L42.8 47 L33.2 47 L29.5 56 L21 56 Z M38 29 L35 40.5 L41 40.5 Z" fill="#F8FAFC"/>
+    <ellipse cx="38" cy="40" rx="26" ry="9" transform="rotate(-22 38 40)" fill="none" stroke="#60A5FA" stroke-width="2.2"/>
+    <circle cx="68" cy="10" r="10" fill="#3FB950" stroke="#1B2330" stroke-width="2.5"/>
+    <path d="M63.5 10 L66.8 13.2 L72.8 7.2" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="38" y="98" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13" font-weight="600" fill="#E8EEF5">Antigravity.app</text>
+  </g>
+
+  <!-- Connectors down to Guard Status Pill -->
+  <path d="M838 244 L838 272 L928 272" fill="none" stroke="#4796FF" stroke-width="2" stroke-dasharray="4 3"/>
+  <path d="M1018 244 L1018 272 L928 272" fill="none" stroke="#4796FF" stroke-width="2" stroke-dasharray="4 3"/>
+  <line x1="928" y1="272" x2="928" y2="290" stroke="#4796FF" stroke-width="2"/>
+
+  <!-- Bottom Guard Status Bar inside card -->
+  <rect x="732" y="290" width="392" height="64" rx="12" fill="#132A1C" stroke="#245832" stroke-width="1.2"/>
+  <circle cx="756" cy="314" r="5" fill="#3FB950"/>
+  <text x="770" y="319" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13.5" font-weight="700" fill="#E8EEF5">Proxy Guard 静默守护中 (active)</text>
+  <text x="770" y="340" font-family='ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' font-size="11.5" fill="#96A3B5">127.0.0.1:port · Loopback 直连保留 · 凭据内存管道</text>
+</svg>
