@@ -14,9 +14,15 @@
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1a7f37"></a>
 </p>
 
-面向 macOS 的 **Gemini.app** 与 **Antigravity.app** 后台无感代理守护工具。安装后不在 `~/Applications` 生成任何额外启动图标、不改动官方应用文件或签名、不挂终端窗口——日常直接从「应用程序」、Dock 或 Spotlight 打开原装图标即可稳定走本地代理，并在关闭代理或切换全局网卡型 VPN 时自动撤除规则。
+面向 macOS 的 **Gemini.app** 与 **Antigravity.app** 后台无感代理守护工具。安装后不在 `~/Applications` 生成任何额外启动图标、不改动官方应用文件或签名、不挂终端窗口。
 
-> Background macOS proxy guard (user `LaunchAgent` + notarized `ProxyBridge` Network Extension) for unmodified `/Applications/Gemini.app` and `/Applications/Antigravity.app`. Zero wrapper icons in `~/Applications`, automatic HTTP/SOCKS5 & TUN-VPN adaptation, and gentle exit-time update support for localized Antigravity installs.
+### 使用前只需了解 3 件事
+
+1. **无感安装**：安装完成后，应用程序文件夹内**仅多出一个 `ProxyBridge` 应用**且已自动配置好，**不会增加**启动代理的 App 和自动更新的 App。
+2. **原版直用**：正常使用时，只需直接点击原版的 **Antigravity** 或 **Gemini** 即可。
+3. **原生更新**：更新时，直接在原版 App 上点击自动更新即可，**无需单独把代理配置到全局或 TUN 模式**。
+
+> Background macOS proxy guard (user `LaunchAgent` + notarized `ProxyBridge` Network Extension) for unmodified `/Applications/Gemini.app` and `/Applications/Antigravity.app`. Zero wrapper icons in `~/Applications`, automatic HTTP/SOCKS5 & TUN-VPN adaptation, and native in-app auto-updates without switching to global or TUN mode.
 
 ---
 

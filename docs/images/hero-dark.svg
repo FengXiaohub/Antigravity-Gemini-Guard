@@ -1,13 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420">
   <defs>
-    <linearGradient id="gemGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#2B7FFF"/>
-      <stop offset="100%" stop-color="#5B6CFF"/>
-    </linearGradient>
-    <linearGradient id="agyGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1F2937"/>
-      <stop offset="100%" stop-color="#0F172A"/>
-    </linearGradient>
+    <clipPath id="heroGemStarClip">
+      <path d="M38 12 C40.5 29, 47 35.5, 64 38 C47 40.5, 40.5 47, 38 64 C35.5 47, 29 40.5, 12 38 C29 35.5, 35.5 29, 38 12 Z"/>
+    </clipPath>
+    <radialGradient id="heroGemRed" cx="50%" cy="14%" r="52%">
+      <stop offset="0%" stop-color="#FF3B30"/>
+      <stop offset="55%" stop-color="#EA4335" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#EA4335" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="heroGemYellow" cx="15%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFC400"/>
+      <stop offset="52%" stop-color="#FBBC04" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#FBBC04" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="heroGemGreen" cx="48%" cy="86%" r="50%">
+      <stop offset="0%" stop-color="#00C853"/>
+      <stop offset="52%" stop-color="#34A853" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#34A853" stop-opacity="0"/>
+    </radialGradient>
+
+    <clipPath id="heroAgyArchClip">
+      <path d="M38 14 C46.5 14, 51 29, 55.5 44 C58.5 53.5, 62.5 58.5, 64.5 60.5 C66 62, 65 64, 62.5 64 C55.5 64, 51 54.5, 46.5 46.5 C43.5 41.2, 40.8 39, 38 39 C35.2 39, 32.5 41.2, 29.5 46.5 C25 54.5, 20.5 64, 13.5 64 C11 64, 10 62, 11.5 60.5 C13.5 58.5, 17.5 53.5, 20.5 44 C25 29, 29.5 14, 38 14 Z"/>
+    </clipPath>
+    <radialGradient id="heroAgyRed" cx="62%" cy="28%" r="44%">
+      <stop offset="0%" stop-color="#FF453A"/>
+      <stop offset="55%" stop-color="#EA4335" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#EA4335" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="heroAgyYellow" cx="44%" cy="18%" r="36%">
+      <stop offset="0%" stop-color="#FFC400"/>
+      <stop offset="55%" stop-color="#FBBC04" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FBBC04" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="heroAgyGreen" cx="30%" cy="42%" r="38%">
+      <stop offset="0%" stop-color="#28C840"/>
+      <stop offset="55%" stop-color="#34A853" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#34A853" stop-opacity="0"/>
+    </radialGradient>
   </defs>
 
   <!-- Outer Frame -->
@@ -21,8 +50,8 @@
   <text x="48" y="128" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="40" font-weight="700" letter-spacing="-0.6" fill="#E8EEF5">Antigravity-Gemini-Guard</text>
   <text x="48" y="170" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="19" font-weight="500" fill="#96A3B5">直接点击原装应用图标，本地代理与全局 VPN 自动切换</text>
 
-  <text x="48" y="214" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="14.5" fill="#6B788A">不改官方客户端一字节、不在用户目录塞启动器图标、不挂终端窗口。</text>
-  <text x="48" y="238" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="14.5" fill="#6B788A">装完即可删掉安装包；原装客户端走官方更新，汉化版退出时轻提示升级。</text>
+  <text x="48" y="214" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="14.5" fill="#6B788A">无感安装，应用程序内仅多出一个已配好的 ProxyBridge，不增额外启动或更新 App。</text>
+  <text x="48" y="238" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="14.5" fill="#6B788A">日常与自动更新均直接点击原版应用，无需手动切换全局或 TUN 模式。</text>
 
   <!-- Feature Chips -->
   <g transform="translate(48, 272)">
@@ -56,9 +85,13 @@
 
   <!-- Gemini App Icon -->
   <g transform="translate(800, 128)">
-    <rect x="0" y="0" width="76" height="76" rx="18" fill="url(#gemGrad)"/>
-    <!-- Four-point star -->
-    <path d="M38 16 C40 31, 45 36, 60 38 C45 40, 40 45, 38 60 C36 45, 31 40, 16 38 C31 36, 36 31, 38 16 Z" fill="#FFFFFF"/>
+    <rect x="0" y="0" width="76" height="76" rx="18" fill="#FFFFFF" stroke="#D5DCE4" stroke-width="1"/>
+    <g clip-path="url(#heroGemStarClip)">
+      <rect x="10" y="10" width="56" height="56" fill="#2E7CF6"/>
+      <rect x="10" y="10" width="56" height="56" fill="url(#heroGemRed)"/>
+      <rect x="10" y="10" width="56" height="56" fill="url(#heroGemYellow)"/>
+      <rect x="10" y="10" width="56" height="56" fill="url(#heroGemGreen)"/>
+    </g>
     <circle cx="68" cy="10" r="10" fill="#3FB950" stroke="#1B2330" stroke-width="2.5"/>
     <path d="M63.5 10 L66.8 13.2 L72.8 7.2" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     <text x="38" y="98" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13" font-weight="600" fill="#E8EEF5">Gemini.app</text>
@@ -66,10 +99,13 @@
 
   <!-- Antigravity App Icon -->
   <g transform="translate(980, 128)">
-    <rect x="0" y="0" width="76" height="76" rx="18" fill="url(#agyGrad)" stroke="#334155" stroke-width="1"/>
-    <!-- Stylized A / Orbit mark -->
-    <path d="M38 18 L55 56 L46.5 56 L42.8 47 L33.2 47 L29.5 56 L21 56 Z M38 29 L35 40.5 L41 40.5 Z" fill="#F8FAFC"/>
-    <ellipse cx="38" cy="40" rx="26" ry="9" transform="rotate(-22 38 40)" fill="none" stroke="#60A5FA" stroke-width="2.2"/>
+    <rect x="0" y="0" width="76" height="76" rx="18" fill="#FFFFFF" stroke="#D5DCE4" stroke-width="1"/>
+    <g clip-path="url(#heroAgyArchClip)">
+      <rect x="8" y="10" width="60" height="58" fill="#2E7CF6"/>
+      <rect x="8" y="10" width="60" height="58" fill="url(#heroAgyGreen)"/>
+      <rect x="8" y="10" width="60" height="58" fill="url(#heroAgyRed)"/>
+      <rect x="8" y="10" width="60" height="58" fill="url(#heroAgyYellow)"/>
+    </g>
     <circle cx="68" cy="10" r="10" fill="#3FB950" stroke="#1B2330" stroke-width="2.5"/>
     <path d="M63.5 10 L66.8 13.2 L72.8 7.2" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     <text x="38" y="98" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif' font-size="13" font-weight="600" fill="#E8EEF5">Antigravity.app</text>
