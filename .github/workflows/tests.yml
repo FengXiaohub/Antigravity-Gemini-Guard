@@ -3,7 +3,8 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  tests:
+  macos-tests:
+    name: macOS regression & cross-platform unit tests
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +16,50 @@ jobs:
           /bin/sh -n Uninstall.command
           /bin/sh -n launcher/launch
           /bin/sh -n updater/install.sh
-      - name: Isolated regression tests
+      - name: Isolated regression tests (macOS + Windows mocks)
         run: /usr/bin/python3 -B -m unittest discover -s tests -v
       - name: Compile AppleScript
         run: osacompile -o "$RUNNER_TEMP/helper.scpt" updater/helper.applescript
+
+  windows-tests:
+    name: Windows x64 adapter, IPC, installer & Embedded Python tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate PowerShell bootstrap AST syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path 'windows\bootstrap.ps1').Path,
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.ToString() }
+            exit 1
+          }
+          Write-Host 'bootstrap.ps1 AST check passed (0 errors)'
+      - name: Windows isolated & native Win32 API tests
+        shell: pwsh
+        run: |
+          python -B -m unittest tests/test_win_proxy.py tests/test_win_ipc.py tests/test_win_guard.py tests/test_win_installer.py -v
+      - name: Smoke-test official PSF-signed Embedded Python 3.12.10 runtime
+        shell: pwsh
+        run: |
+          $url = 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip'
+          $expected = '4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3'
+          $zip = Join-Path $env:RUNNER_TEMP 'py-embed.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'py-embed'
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToUpperInvariant()
+          if ($actual -ne $expected) { throw "SHA256 mismatch: $actual" }
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+          & (Join-Path $dir 'python.exe') -B guard\win_guard.py --help | Out-Null
+          & (Join-Path $dir 'python.exe') -B windows\win_installer.py --help | Out-Null
+          Write-Host 'Embedded Python 3.12.10 smoke test passed'

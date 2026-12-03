@@ -8,6 +8,11 @@ import subprocess
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import unquote, urlsplit
 
+try:
+    from common.helper_state import is_reparse_or_symlink
+except ImportError:
+    from helper_state import is_reparse_or_symlink
+
 
 DEFAULT_PROBE_URLS: Tuple[str, ...] = (
     'https://www.gstatic.com/generate_204',
@@ -168,6 +173,11 @@ def parse_proxy_spec(
         port = int(text)
         return ProxyEndpoint('http', '127.0.0.1', port, source=default_source)
 
+    if '://' not in text and not text.startswith('['):
+        head = text.split(':', 1)[0].lower()
+        if head in ('http', 'https', 'socks', 'socks4', 'socks4a', 'socks5', 'socks5h') and text.count(':') >= 2:
+            raise ValueError(f'malformed proxy scheme (missing "://"): {head}')
+
     candidate = text if '://' in text else f'http://{text}'
     parsed = urlsplit(candidate)
     raw_scheme = parsed.scheme.lower()
@@ -215,8 +225,8 @@ def parse_proxy_spec(
 
 
 def load_custom_proxy_file(path: Path) -> List[ProxyEndpoint]:
-    """Load non-empty, non-comment proxy specs from *path* (rejecting symlinks)."""
-    if path.is_symlink():
+    """Load non-empty, non-comment proxy specs from *path* (rejecting symlinks/junctions)."""
+    if is_reparse_or_symlink(path):
         raise ValueError(f'custom proxy file must not be a symlink: {path}')
     if not path.is_file():
         return []

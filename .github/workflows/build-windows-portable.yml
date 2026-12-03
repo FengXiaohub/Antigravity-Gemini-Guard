@@ -1,0 +1,88 @@
+name: Build Windows x64 Portable Package
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  package-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download and verify PSF-signed Embedded Python 3.12.10 x64
+        shell: pwsh
+        run: |
+          $pyVersion = '3.12.10'
+          $pyUrl = "https://www.python.org/ftp/python/$pyVersion/python-$pyVersion-embed-amd64.zip"
+          $expectedSha = '4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3'
+          $zipPath = Join-Path $env:RUNNER_TEMP "python-$pyVersion-embed-amd64.zip"
+          Invoke-WebRequest -Uri $pyUrl -OutFile $zipPath -UseBasicParsing
+          $actualSha = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToUpperInvariant()
+          if ($actualSha -ne $expectedSha) {
+            throw "Embedded Python SHA256 mismatch! Expected $expectedSha, got $actualSha"
+          }
+          $stage = Join-Path $env:RUNNER_TEMP 'Antigravity-Gemini-Guard-Windows-x64'
+          if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+
+          $pyDir = Join-Path $stage 'runtime-python'
+          Expand-Archive -LiteralPath $zipPath -DestinationPath $pyDir -Force
+
+          # Verify embedded pythonw.exe Authenticode signature from Python Software Foundation
+          $sig = Get-AuthenticodeSignature -LiteralPath (Join-Path $pyDir 'pythonw.exe')
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike '*Python Software Foundation*') {
+            throw "Unexpected pythonw.exe signature: $($sig.Status) / $($sig.SignerCertificate.Subject)"
+          }
+
+          # Copy Windows-needed source files & entrypoints
+          foreach ($dir in @('common', 'guard', 'windows')) {
+            New-Item -ItemType Directory -Path (Join-Path $stage $dir) -Force | Out-Null
+          }
+          $files = @(
+            'Install-Windows.bat',
+            'Uninstall-Windows.bat',
+            'README.md',
+            'LICENSE',
+            'common/__init__.py',
+            'common/helper_state.py',
+            'common/proxy_discovery.py',
+            'common/win_proxy.py',
+            'guard/__init__.py',
+            'guard/core.py',
+            'guard/win_ipc.py',
+            'guard/win_guard.py',
+            'windows/__init__.py',
+            'windows/win_installer.py',
+            'windows/bootstrap.ps1'
+          )
+          foreach ($rel in $files) {
+            Copy-Item -LiteralPath $rel -Destination (Join-Path $stage $rel) -Force
+          }
+
+          # Smoke-test the assembled portable bundle using its own bundled Embedded Python
+          $bundlePy = Join-Path $pyDir 'python.exe'
+          & $bundlePy -B (Join-Path $stage 'guard\win_guard.py') --help | Out-Null
+          & $bundlePy -B (Join-Path $stage 'windows\win_installer.py') --help | Out-Null
+
+          $outDir = Join-Path $env:RUNNER_TEMP 'dist'
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+          $outZip = Join-Path $outDir 'Antigravity-Gemini-Guard-Windows-x64.zip'
+          Compress-Archive -Path $stage -DestinationPath $outZip -CompressionLevel Optimal -Force
+          $zipSha = (Get-FileHash -LiteralPath $outZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$zipSha  Antigravity-Gemini-Guard-Windows-x64.zip" | Set-Content -Path "$outZip.sha256" -Encoding ASCII
+          Write-Host "Built $outZip (SHA256: $zipSha)"
+
+      - name: Upload portable Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Antigravity-Gemini-Guard-Windows-x64
+          path: |
+            ${{ runner.temp }}/dist/Antigravity-Gemini-Guard-Windows-x64.zip
+            ${{ runner.temp }}/dist/Antigravity-Gemini-Guard-Windows-x64.zip.sha256
+          retention-days: 30

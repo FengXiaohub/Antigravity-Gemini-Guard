@@ -9,20 +9,21 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard/actions/workflows/tests.yml"><img alt="macOS Verification" src="https://github.com/FengXiaohub/Antigravity-Gemini-Guard/actions/workflows/tests.yml/badge.svg"></a>
+  <a href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/FengXiaohub/Antigravity-Gemini-Guard?label=%E6%AD%A3%E5%BC%8F%E7%89%88%E4%B8%8B%E8%BD%BD&color=1a7f37"></a>
+  <a href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard/actions/workflows/tests.yml"><img alt="macOS & Windows Verification" src="https://github.com/FengXiaohub/Antigravity-Gemini-Guard/actions/workflows/tests.yml/badge.svg"></a>
   <a href="https://fengxiaohub.github.io/Antigravity-Gemini-Guard/"><img alt="在线说明页" src="https://img.shields.io/badge/文档主页-GitHub_Pages-0969da"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-1a7f37"></a>
 </p>
 
-面向 macOS 的 **Gemini.app** 与 **Antigravity.app** 后台无感代理守护工具。安装后不在 `~/Applications` 生成任何额外启动图标、不改动官方应用文件或签名、不挂终端窗口。
+面向 **macOS** 与 **Windows 10/11 (x64)** 的 **Gemini** 与 **Antigravity / Antigravity IDE** 后台无感代理守护工具。安装后不在桌面或用户应用程序目录生成多余启动/更新图标、不改动官方应用文件或签名、不挂常驻终端黑框。
 
 ### 使用前只需了解 3 件事
 
-1. **无感安装**：安装完成后，应用程序文件夹内**仅多出一个 `ProxyBridge` 应用**且已自动配置好，**不会增加**启动代理的 App 和自动更新的 App。
-2. **原版直用**：正常使用时，只需直接点击原版的 **Antigravity** 或 **Gemini** 即可。
-3. **原生更新**：更新时，直接在原版 App 上点击自动更新即可，**无需单独把代理配置到全局或 TUN 模式**。
+1. **无感安装**：安装完成后自动配置好开源透明代理底座 `ProxyBridge`（Windows 会自动清理 `ProxyBridge` 桌面快捷方式），**不会增加**额外代理启动器与自动更新图标，装完即可删掉下载解压文件夹。
+2. **原版直用**：正常使用时，只需像平时一样直接点击原版的 **Antigravity** / **Antigravity IDE** 或 **Gemini** 即可。
+3. **原生更新**：更新时，直接在原版客户端内自动更新即可，**无需单独把代理切到全局或 TUN 模式**。
 
-> Background macOS proxy guard (user `LaunchAgent` + notarized `ProxyBridge` Network Extension) for unmodified `/Applications/Gemini.app` and `/Applications/Antigravity.app`. Zero wrapper icons in `~/Applications`, automatic HTTP/SOCKS5 & TUN-VPN adaptation, and native in-app auto-updates without switching to global or TUN mode.
+> Cross-platform background proxy guard for unmodified official **Gemini** and **Antigravity / Antigravity IDE** on **macOS** (`LaunchAgent` + notarized `ProxyBridge` Network Extension) and **Windows 10/11 x64** (unprivileged Task Scheduler + `ProxyBridgeSvc` Named Pipe IPC). Zero wrapper icons, in-memory credential delivery, automatic HTTP/SOCKS5 & TUN-VPN adaptation, and native in-app auto-updates.
 
 ---
 
@@ -72,9 +73,9 @@
 - 已从官方渠道安装 `/Applications/Gemini.app` 或 `/Applications/Antigravity.app`（装一个或两个均可）。
 - macOS 系统自带 `/usr/bin/python3`、`codesign`、`osacompile`、`systemextensionsctl` 可用。
 
-### 一键安装
+### 一键安装（macOS）
 
-1. 在本仓库页面点击右上角 **Code → Download ZIP** 下载并解压（或 `git clone`）。
+1. 前往 [**GitHub Releases**](https://github.com/FengXiaohub/Antigravity-Gemini-Guard/releases/latest) 下载 **`Antigravity-Gemini-Guard-macOS.zip`** 并解压（也可点击右上角 **Code → Download ZIP** 或 `git clone`）。
 2. 在访达双击根目录的 **`Install.command`**（终端用户也可执行 `./install.sh`）。
    - 若因浏览器下载附加的隔离属性触发 macOS 拦截提示，右键 `Install.command` 选择 **打开**，或在「系统设置 → 隐私与安全性」点击 **仍要打开**。
 3. **首次启用扩展**：若本机尚未安装 `ProxyBridge.app`，安装器会从官方 HTTPS 地址下载 `.pkg`，在校验 `L4HJT32Z59` 开发者签名与系统公证后提示输入一次管理员密码完成安装；随后前往 **系统设置 → 通用 → 登录项与扩展 → 网络扩展**，将 **`ProxyBridge`** 开关打开即可。
@@ -84,7 +85,7 @@
 > - 系统「登录项」中如果看到 `GeminiAppLauncher`，那是官方 Gemini 自己的开机自启项，不需要开机自动打开 Gemini 的用户可以放心关掉，不影响本守护运行。
 > - 在路由器或 macOS 网络设置中将本机设为「使用 DHCP（手动设定固定局域网 IP）」不会影响本工具（本地代理与守护均走 `127.0.0.1` 回环接口）。
 
-### 一键卸载
+### 一键卸载（macOS）
 
 - 如果还留着解压目录：直接双击 **`Uninstall.command`**（或运行 `./uninstall.sh`）。
 - 如果已经删掉了解压目录：在终端粘贴运行下面一行命令即可干净停用并移除守护：
@@ -94,6 +95,53 @@
 ```
 
 卸载不会改动 `/Applications/Gemini.app`、`/Applications/Antigravity.app` 或 `~/.gemini` 会话数据。若希望连同自定义代理配置 `proxy.txt` 与历史更新备份一并清空，在命令末尾加上 `--remove-state` 即可。
+
+---
+
+## Windows 10/11 (x64) 安装与使用
+
+### 支持范围与架构说明
+
+- **支持系统**：Windows 10 / 11 **64 位（x64 / AMD64）**。
+- **架构限制**：因上游 `ProxyBridge` 所依赖的 `WinDivert64.sys` 签名内核驱动目前**不支持 Windows ARM64**（如高通骁龙 Copilot+ PC），安装器在 ARM64 设备上会主动拦截并提示。
+- **覆盖官方客户端**：官方 `Gemini`（`Gemini.exe` / `GeminiAppLauncher.exe`）、`Antigravity`（`Antigravity.exe`）、`Antigravity IDE`（`Antigravity IDE.exe`）、`Antigravity CLI`（`agy.exe`）及其后台进程 `language_server*.exe`、`agy-desktop-*.exe`、`*_mcp_server.exe`；并可通过 `%LOCALAPPDATA%\AntigravityGeminiGuard\extra-processes.txt` 自行追加进程名或路径规则。
+- **核心架构（免管理员常驻、凭据纯内存零落盘）**：
+  - 首次安装仅需**一次 UAC 管理员确认**，用于校验（SHA-256 + Authenticode 签名 `CN=Sourav Kalal`）并静默安装官方 `ProxyBridge v4.3.0` 与 `ProxyBridgeSvc` 系统服务，同时自动清理桌面 `ProxyBridge.lnk`（保留开始菜单入口）。
+  - 日常守护通过 **普通用户权限（`LeastPrivilege`）计划任务** 经内置 PSF 签名 `pythonw.exe` 静默运行（无黑框、开机永不弹 UAC、笔记本拔电不停），直接经 `ProxyBridgeSvc` 命名管道 IPC（协议 v6，强校验服务端 PID 防管道劫持）纯内存下发代理与规则，**从不将代理账号密码写入任何磁盘临时文件**；守护意外退出时服务自动清空规则不残留断网。
+  - 自动读取注册表 `HKCU\...\Internet Settings`（支持单地址及 `http=...;https=...;socks=...` 分协议格式），自动规范化 `ProxyOverride` 保留企业内网规则并补齐 `localhost;127.*;127.0.0.1;[::1];<local>`；遇到 `Wintun` / `WireGuard` / `TAP` / `Clash TUN` 等全局 VPN 默认路由且直连可达时自动礼让；打开 `ProxyBridge.exe` GUI 时自动断开礼让，关闭后自动接管。
+
+### 一键安装（Windows）
+
+1. 前往 [**GitHub Releases**](https://github.com/FengXiaohub/Antigravity-Gemini-Guard/releases/latest) 下载 **`Antigravity-Gemini-Guard-Windows-x64.zip`**（内置 PSF 官方签名嵌入式 Python 3.12.10，**电脑无需预装 Python**；也可直接下载本仓库源码 ZIP，安装脚本会在缺少系统 Python 时按 SHA-256 自动拉取 ~11 MB 官方嵌入式运行时）。
+2. 解压后双击根目录的 **`Install-Windows.bat`**。
+3. 当弹出一次 UAC 管理员确认安装官方 `ProxyBridge`（`ProxyBridgeSvc` + `WinDivert64.sys`）时点击 **是**。
+4. 看到完成提示后即可**直接删除下载和解压的文件夹**，平时直接从开始菜单或任务栏打开原版 Gemini / Antigravity 即可。
+
+### 一键卸载与命令行管理（Windows）
+
+- **一键卸载**：双击下载目录中的 **`Uninstall-Windows.bat`**，或直接运行已安装的 `%LOCALAPPDATA%\AntigravityGeminiGuard\Uninstall-Guard.bat`（默认保留 `proxy.txt` 与官方 `ProxyBridge`；如需连同 `ProxyBridge` 一并卸载，在终端加 `--remove-proxybridge`；连同状态清空加 `--remove-state`）。
+- **查看实时状态**：双击 `%LOCALAPPDATA%\AntigravityGeminiGuard\Guard-Status.bat`，或在 PowerShell 中调用 CLI：
+
+```powershell
+$PY = "$env:LOCALAPPDATA\AntigravityGeminiGuard\python\python.exe"
+$GUARD = "$env:LOCALAPPDATA\AntigravityGeminiGuard\guard\guard\win_guard.py"
+
+# 查看计划任务、ProxyBridgeSvc 服务、当前命中的代理与诊断信息
+& $PY -B $GUARD status
+
+# 固定指定本机代理端口或带本地账密的 SOCKS5/HTTP 代理（2 秒内自动生效）
+& $PY -B $GUARD set-proxy 7897
+& $PY -B $GUARD set-proxy "socks5://user:pass@127.0.0.1:10808"
+
+# 清除自定义代理，恢复自动探测注册表与常见本地端口
+& $PY -B $GUARD set-proxy --clear
+```
+
+### Windows 常见排障与安全提示
+
+- **杀软误报 / 拦截 `WinDivert64.sys`**：`WinDivert64.sys` 虽带有官方 EV 驱动签名，但部分第三方杀软（如 360、火绒等）或企业终端防护可能将其拦截隔离。若 `Guard-Status.bat` 报 `engine_start_failed`，请检查杀软隔离区并将 `C:\Program Files\ProxyBridge\` 加入信任。
+- **与其他 WinDivert 工具冲突**：同时运行 GoodbyeDPI、Zapret 或其他加载旧版 `WinDivert` 的工具可能导致抓包失败；请先退出冲突工具再观察 `Guard-Status.bat`。
+- **PAC 自动脚本模式**：若系统仅启用了 PAC（`AutoConfigURL`）而关闭了手动代理开关，守护会自动通过常见本地代理端口嗅探 + `generate_204` 验活；如代理软件使用非常见自定义端口，使用 `set-proxy <端口>` 固定即可。
 
 ---
 
@@ -166,22 +214,34 @@ GUARD="$HOME/Library/Application Support/AntigravityHelper/guard/guard/proxy_gua
 ## 仓库结构与本地测试
 
 ```text
-Install.command / install.sh / installer.py     原子安装、自包含运行时部署与旧图标清理
-Uninstall.command / uninstall.sh                一键停用守护并清理辅助组件
-common/helper_state.py                          私有状态目录锁、权限校验与原子写入
-common/proxy_discovery.py                       三级代理发现、TUN 路由识别与绕过列表修复
-guard/proxy_guard.py                            LaunchAgent 监督循环、ProxyBridge 管道与 CLI
-updater/                                        安全更新/回滚引擎与可选弹窗脚本
+Install.command / install.sh / installer.py     macOS 原子安装、自包含运行时部署与旧图标清理
+Uninstall.command / uninstall.sh                macOS 一键停用守护并清理辅助组件
+Install-Windows.bat / Uninstall-Windows.bat     Windows x64 双击一键安装与卸载入口
+windows/win_installer.py / bootstrap.ps1        Windows 自包含部署、签名校验、计划任务与嵌入式 Python 引导
+common/helper_state.py                          跨平台私有状态目录、安全锁与原子写入
+common/proxy_discovery.py                       跨平台代理模型、三级探测与 macOS 网络适配
+common/win_proxy.py                             Windows 注册表代理、ProxyOverride 修复、iphlpapi TUN 检测与 curl 验活
+guard/core.py                                   跨平台凭据脱敏、HTTPS 白名单下载校验与原子写入
+guard/proxy_guard.py                            macOS LaunchAgent 监督循环与 ProxyBridge stdin 管道
+guard/win_ipc.py                                Windows ProxyBridgeSvc 命名管道 IPC 客户端（协议 v6，防劫持校验）
+guard/win_guard.py                              Windows 普通权限后台守护主循环与 CLI
+updater/                                        macOS 汉化版安全更新/回滚引擎与可选弹窗脚本
 docs/                                           GitHub Pages 说明页与深浅双色 SVG 参考图
-tests/                                          离线隔离单元测试（Python 3.9 标准库，零外部依赖）
+tests/                                          双平台离线隔离单元测试（Python 标准库，零外部依赖）
 ```
 
 在不联网、不改动宿主机配置的前提下运行全套语法、编译与单元测试：
 
 ```sh
+# macOS（运行既有 macOS 测试 + Windows 适配层 Mock 单测）
 /bin/sh -n install.sh Install.command uninstall.sh Uninstall.command launcher/launch updater/install.sh
 PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -B -m unittest discover -s tests -v
 osacompile -o /tmp/helper.scpt updater/helper.applescript
+```
+
+```powershell
+# Windows x64（含原生 Win32 iphlpapi 结构体实测）
+python -B -m unittest tests/test_win_proxy.py tests/test_win_ipc.py tests/test_win_guard.py tests/test_win_installer.py -v
 ```
 
 本项目为非官方本地网络辅助工具，与 Google 无关联。遵循 [MIT License](LICENSE) 开源。

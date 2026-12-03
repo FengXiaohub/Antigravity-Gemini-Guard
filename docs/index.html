@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Antigravity-Gemini-Guard — macOS 原装应用无感代理守护</title>
-<meta name="description" content="面向 macOS 的 Gemini.app 与 Antigravity.app 后台无感代理守护工具。用户目录零多余图标，不改官方应用签名，自动适配 HTTP/SOCKS5 本地代理与全局 TUN VPN。">
+<title>Antigravity-Gemini-Guard — macOS &amp; Windows 原装应用无感代理守护</title>
+<meta name="description" content="面向 macOS 与 Windows 10/11 (x64) 的 Gemini 与 Antigravity / Antigravity IDE 后台无感代理守护工具。桌面与用户目录零多余图标，不改官方应用签名，自动适配 HTTP/SOCKS5 本地代理与全局 TUN VPN。">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Antigravity-Gemini-Guard">
-<meta property="og:description" content="直接点击原装 Gemini.app 与 Antigravity.app 图标，本地代理与全局 VPN 自动切换，用户目录零多余图标。">
+<meta property="og:title" content="Antigravity-Gemini-Guard (macOS &amp; Windows)">
+<meta property="og:description" content="直接点击原装 Gemini 与 Antigravity 图标，本地代理与全局 VPN 自动切换，桌面与用户目录零多余图标。">
 <meta property="og:url" content="https://fengxiaohub.github.io/Antigravity-Gemini-Guard/">
 <meta property="og:image" content="https://fengxiaohub.github.io/Antigravity-Gemini-Guard/images/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -156,10 +156,10 @@
     <div class="topbar">
       <div class="brand">Antigravity-Gemini-Guard</div>
       <div class="actions">
-        <a class="btn primary" href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard">GitHub 仓库与下载</a>
+        <a class="btn primary" href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard/releases/latest">下载正式版 (macOS / Windows)</a>
+        <a class="btn" href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard">GitHub 仓库</a>
         <a class="btn" href="#setup">三步安装指南</a>
         <a class="btn" href="#architecture">分流原理</a>
-        <a class="btn" href="#codemode">CodeMode 说明</a>
       </div>
     </div>
 
@@ -172,11 +172,11 @@
     </div>
 
     <div class="panel" style="margin-top: 20px;">
-      <h3>使用前只需了解 3 件事</h3>
+      <h3>使用前只需了解 3 件事（支持 macOS 与 Windows 10/11 x64）</h3>
       <ol style="margin-bottom: 0;">
-        <li><strong>无感安装：</strong>应用程序文件夹内<strong>仅多出一个 <code>ProxyBridge</code> 应用</strong>且已自动配置好，<strong>不会增加</strong>启动代理的 App 和自动更新的 App。</li>
-        <li><strong>原版直用：</strong>正常使用时，只需直接点击原版的 <strong>Antigravity</strong> 或 <strong>Gemini</strong> 即可。</li>
-        <li><strong>原生更新：</strong>更新时，直接在原版 App 上点击自动更新即可，<strong>无需单独将代理配置到全局或 TUN 模式</strong>。</li>
+        <li><strong>无感安装：</strong>自动配置开源透明代理底座 <code>ProxyBridge</code>（Windows 自动清理桌面多余快捷方式），<strong>不会增加</strong>代理启动器或更新器图标，装完可直接删除下载解压文件夹。</li>
+        <li><strong>原版直用：</strong>正常使用时，只需直接点击原版的 <strong>Antigravity / Antigravity IDE</strong> 或 <strong>Gemini</strong> 即可。</li>
+        <li><strong>原生更新：</strong>更新时，直接在原版客户端内点击自动更新即可，<strong>无需单独将代理切换到全局或 TUN 模式</strong>。</li>
       </ol>
     </div>
   </div>
@@ -211,7 +211,7 @@
 
 <section id="setup">
   <div class="wrap">
-    <h2>安装与卸载（支持访达双击）</h2>
+    <h2>双平台一键安装与卸载（无需敲终端命令）</h2>
     <div class="diagram">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="images/setup-guide-dark.svg">
@@ -219,13 +219,26 @@
         <img alt="三步安装与网络扩展开启示意" src="images/setup-guide-dark.svg">
       </picture>
     </div>
-    <ol>
-      <li>在 <a href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard">GitHub 仓库页</a> 点击 <strong>Code → Download ZIP</strong> 下载并解压。</li>
-      <li>在访达双击根目录的 <strong><code>Install.command</code></strong>（若遇系统拦截提示，右键选择「打开」）。安装完成后可直接删除解压文件夹。</li>
-      <li>首次安装若提示开启网络扩展，打开 <strong>系统设置 → 通用 → 登录项与扩展 → 网络扩展</strong>，将 <strong><code>ProxyBridge</code></strong> 开关拨至开启即可。</li>
-    </ol>
-    <p>如需卸载，可双击 <code>Uninstall.command</code>，或直接在终端运行内置卸载命令：</p>
-    <pre><code>/usr/bin/python3 -B "$HOME/Library/Application Support/AntigravityHelper/guard/guard/proxy_guard.py" uninstall --remove-helpers</code></pre>
+    <div class="grid">
+      <div class="panel">
+        <h3>macOS 安装与卸载</h3>
+        <ol>
+          <li>在 <a href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard/releases/latest">GitHub Releases</a> 下载 <strong><code>Antigravity-Gemini-Guard-macOS.zip</code></strong> 并解压。</li>
+          <li>双击根目录的 <strong><code>Install.command</code></strong>（若遇系统拦截提示，右键选择「打开」），装完即可删除解压目录。</li>
+          <li>首次安装打开 <strong>系统设置 → 通用 → 登录项与扩展 → 网络扩展</strong>，将 <strong><code>ProxyBridge</code></strong> 开关开启即可。</li>
+        </ol>
+        <p style="font-size: 13.5px;">卸载：双击 <code>Uninstall.command</code>，或运行 <code>/usr/bin/python3 -B "$HOME/Library/Application Support/AntigravityHelper/guard/guard/proxy_guard.py" uninstall --remove-helpers</code></p>
+      </div>
+      <div class="panel">
+        <h3>Windows 10 / 11 (x64) 安装与卸载</h3>
+        <ol>
+          <li>在 <a href="https://github.com/FengXiaohub/Antigravity-Gemini-Guard/releases/latest">GitHub Releases</a> 下载 <strong><code>Antigravity-Gemini-Guard-Windows-x64.zip</code></strong>（内置官方签名嵌入式 Python，电脑无需预装环境）。</li>
+          <li>解压后双击根目录的 <strong><code>Install-Windows.bat</code></strong>，在一次 UAC 确认框点击「是」完成底座安装。</li>
+          <li>装完可直接删除下载解压文件夹；日常开机无黑框、零 UAC 弹窗（注：底层 <code>WinDivert64.sys</code> 暂不支持 Windows ARM64）。</li>
+        </ol>
+        <p style="font-size: 13.5px;">卸载：双击 <code>Uninstall-Windows.bat</code>，或运行 <code>%LOCALAPPDATA%\AntigravityGeminiGuard\Uninstall-Guard.bat</code></p>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -245,8 +258,8 @@
     <h2>隐私与安全边界</h2>
     <ul>
       <li><strong>零账号数据接触：</strong>不读取 Google 登录态、OAuth Token、浏览器 Cookie 或 <code>~/.gemini</code> 会话目录。</li>
-      <li><strong>内存管道传递配置：</strong>发往 <code>ProxyBridge --cli</code> 的配置与 <code>curl</code> 探活认证凭据均只走内存标准输入管道，不落临时文件、不出现在 <code>ps</code> 进程参数中；日志统一掩码为 <code>***@127.0.0.1:port</code>。</li>
-      <li><strong>严格验证上游签名：</strong><code>ProxyBridge</code> 仅从官方 HTTPS 地址获取并核验开发者 Team ID <code>L4HJT32Z59</code>；Antigravity 更新仅接受 Google Team ID <code>EQHXZ8M8AV</code> 与 Apple 公证签名。</li>
+      <li><strong>内存管道传递配置：</strong>macOS（<code>stdin</code>）与 Windows（<code>ProxyBridgeSvc</code> 命名管道 IPC，强验服务端 PID）及 <code>curl -K -</code> 探活认证凭据均只走内存管道，不落临时文件、不进进程命令行；日志统一脱敏为 <code>***@127.0.0.1:port</code>。</li>
+      <li><strong>严格验证上游签名：</strong>macOS 强制核验 Apple 公证与 Team ID（<code>L4HJT32Z59</code> / Google <code>EQHXZ8M8AV</code>）；Windows 强制核验安装包与二进制 SHA-256 及 Authenticode 数字签名（<code>CN=Sourav Kalal</code> / Python Software Foundation）。</li>
     </ul>
   </div>
 </section>
