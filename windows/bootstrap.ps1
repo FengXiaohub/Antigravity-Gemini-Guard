@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $StateRoot = Join-Path $env:LOCALAPPDATA 'AntigravityGeminiGuard'
 $BundledPy = Join-Path $RepoRoot 'runtime-python\python.exe'
 $InstalledPy = Join-Path $StateRoot 'python\python.exe'
@@ -88,7 +88,14 @@ function Remove-DirectoryTreeSafe([string]$LiteralPath, [bool]$BestEffort = $fal
 }
 
 function Test-HostArch {
-    $arch = $env:PROCESSOR_ARCHITEW6432
+    $arch = $null
+    try {
+        $regEnv = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' -Name 'PROCESSOR_ARCHITECTURE' -ErrorAction SilentlyContinue
+        if ($regEnv -and $regEnv.PROCESSOR_ARCHITECTURE) {
+            $arch = [string]$regEnv.PROCESSOR_ARCHITECTURE
+        }
+    } catch { }
+    if (-not $arch) { $arch = $env:PROCESSOR_ARCHITEW6432 }
     if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
     $archLow = ($arch + '').ToLowerInvariant()
     if ($archLow -eq 'arm64') {
@@ -380,11 +387,9 @@ if ($Action -eq 'uninstall') {
                 } else {
                     $PythonExe = $InstalledPy
                 }
-            } elseif ($RemoveStateRequested) {
+            } else {
                 $TempPyDir = Join-Path $env:TEMP "agg-uninst-py-$PID"
                 $PythonExe = Install-EmbeddedPythonTo -DestinationDir $TempPyDir
-            } else {
-                $PythonExe = Ensure-EmbeddedPython
             }
         }
 

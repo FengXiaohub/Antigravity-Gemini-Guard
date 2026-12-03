@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -212,6 +213,7 @@ class WindowsInstallerTests(unittest.TestCase):
             pythonw_exe=Path(r'C:\Users\A & B\AppData\Local\AntigravityGeminiGuard\python\pythonw.exe'),
             guard_script=Path(r'C:\Users\A & B\AppData\Local\AntigravityGeminiGuard\guard\guard\win_guard.py'),
             working_dir=Path(r'C:\Users\A & B\AppData\Local\AntigravityGeminiGuard\guard'),
+            user_id='S-1-5-21-100-200-300-1001',
         )
         root = ET.fromstring(xml_str)
         ns = {'t': 'http://schemas.microsoft.com/windows/2004/02/mit/task'}
@@ -221,6 +223,18 @@ class WindowsInstallerTests(unittest.TestCase):
         self.assertEqual(root.findtext('.//t:ExecutionTimeLimit', namespaces=ns), 'PT0S')
         self.assertEqual(root.findtext('.//t:Hidden', namespaces=ns), 'true')
         self.assertIn('A & B', root.findtext('.//t:Command', namespaces=ns))
+        # Both LogonTrigger and Principal must specify <UserId> in valid Task Scheduler XSD order
+        logon = root.find('.//t:LogonTrigger', namespaces=ns)
+        principal = root.find('.//t:Principal', namespaces=ns)
+        self.assertIsNotNone(logon)
+        self.assertIsNotNone(principal)
+        self.assertEqual(logon.findtext('t:UserId', namespaces=ns), 'S-1-5-21-100-200-300-1001')
+        self.assertEqual(principal.findtext('t:UserId', namespaces=ns), 'S-1-5-21-100-200-300-1001')
+        logon_tags = [c.tag.split('}')[-1] for c in logon]
+        principal_tags = [c.tag.split('}')[-1] for c in principal]
+        self.assertLess(logon_tags.index('Enabled'), logon_tags.index('UserId'))
+        self.assertLess(principal_tags.index('UserId'), principal_tags.index('LogonType'))
+        self.assertLess(principal_tags.index('LogonType'), principal_tags.index('RunLevel'))
 
     def test_desktop_shortcut_removal_only_removes_proxybridge_lnk(self):
         user_desk = self.base / 'UserDesktop'
@@ -572,6 +586,243 @@ class WindowsInstallerTests(unittest.TestCase):
                 rc = wi.main()
         self.assertEqual(rc, 0)
         self.assertEqual(called, [(True, True)])
+
+    def test_deploy_runtime_preserves_live_runtime_when_backup_replace_fails(self):
+        import os
+
+        existing_guard = self.state_dir / 'guard' / 'guard' / 'win_guard.py'
+        existing_guard.parent.mkdir(parents=True, exist_ok=True)
+        existing_guard.write_text('# live-previous-version\n', encoding='utf-8')
+
+        installer = wi.WindowsInstaller(
+            state_dir=self.state_dir,
+            source=REPO,
+            proxybridge_dir=self.pb_dir,
+            activate_system=False,
+            allow_missing_apps=True,
+            detect_apps=lambda: {'gemini': True, 'antigravity': False, 'antigravity_ide': False, 'antigravity_cli': False},
+            arch_checker=lambda: 'amd64',
+        )
+
+        real_replace = os.replace
+
+        def fail_first_replace(src, dst):
+            if Path(src) == installer.runtime_target:
+                raise PermissionError('sharing violation on live guard dir')
+            return real_replace(src, dst)
+
+        with patch.object(wi.os, 'replace', side_effect=fail_first_replace):
+            with self.assertRaises(PermissionError):
+                installer._deploy_runtime()
+
+        # Live runtime MUST remain intact!
+        self.assertTrue(existing_guard.is_file())
+        self.assertEqual(existing_guard.read_text(encoding='utf-8'), '# live-previous-version\n')
+        self.assertFalse((self.state_dir / '.staging-guard').exists())
+
+    def test_fresh_install_failure_rolls_back_and_uninstall_honors_install_lock(self):
+        src = self.base / 'bundle2'
+        for rel in wi.REQUIRED_WINDOWS_SOURCE_FILES:
+            dst = src / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes((REPO / rel).read_bytes())
+        (src / 'runtime-python').mkdir()
+        (src / 'runtime-python' / 'python.exe').write_bytes(b'py')
+        (src / 'runtime-python' / 'pythonw.exe').write_bytes(b'pyw')
+
+        installer = wi.WindowsInstaller(
+            state_dir=self.state_dir,
+            source=src,
+            proxybridge_dir=self.pb_dir,
+            activate_system=True,
+            ensure_proxybridge=lambda **_kw: (_ for _ in ()).throw(wi.WindowsInstallError('UAC cancelled')),
+            repair_bypass=lambda: {'repaired': False, 'entry_count': 5, 'had_pac': False, 'error': None},
+            detect_apps=lambda: {'gemini': True, 'antigravity': False, 'antigravity_ide': False, 'antigravity_cli': False},
+            arch_checker=lambda: 'amd64',
+            task_exists_checker=lambda: False,
+            run=lambda cmd, **kw: _cp(cmd, 0, '', ''),
+        )
+        with self.assertRaisesRegex(wi.WindowsInstallError, 'UAC cancelled'):
+            installer.install()
+
+        # Fresh install rollback must leave no partial runtime, bats, python, or install.lock
+        self.assertFalse((self.state_dir / 'guard').exists())
+        self.assertFalse((self.state_dir / 'python').exists())
+        self.assertFalse((self.state_dir / 'Guard-Status.bat').exists())
+        self.assertFalse((self.state_dir / 'Uninstall-Guard.bat').exists())
+        self.assertFalse((self.state_dir / 'install.lock').exists())
+
+        # Fresh install failing at start_scheduled_task must also delete the newly created task
+        task_cmds = []
+
+        def fake_task_run(cmd, **kw):
+            task_cmds.append([str(x) for x in cmd])
+            if '/Run' in cmd:
+                return _cp(cmd, 1, '', 'start failed')
+            return _cp(cmd, 0, '', '')
+
+        installer_start_fail = wi.WindowsInstaller(
+            state_dir=self.state_dir,
+            source=src,
+            proxybridge_dir=self.pb_dir,
+            activate_system=True,
+            ensure_proxybridge=lambda **_kw: {'installed_now': False, 'version': '4.3.0', 'service_status': 'running'},
+            repair_bypass=lambda: {'repaired': False, 'entry_count': 5, 'had_pac': False, 'error': None},
+            detect_apps=lambda: {'gemini': True, 'antigravity': False, 'antigravity_ide': False, 'antigravity_cli': False},
+            arch_checker=lambda: 'amd64',
+            task_exists_checker=lambda: False,
+            run=fake_task_run,
+        )
+        with self.assertRaisesRegex(wi.WindowsInstallError, '启动 Windows 计划任务失败'):
+            installer_start_fail.install()
+        joined_task_cmds = [' '.join(c) for c in task_cmds]
+        self.assertTrue(any('/Create' in s for s in joined_task_cmds))
+        self.assertTrue(any('/Delete' in s for s in joined_task_cmds))
+        self.assertFalse((self.state_dir / 'guard').exists())
+
+        # Uninstall must refuse to run concurrently while install.lock is held
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        with hs.file_lock(self.state_dir / 'install.lock'):
+            with self.assertRaises(hs.StateError):
+                installer.uninstall(remove_state=False)
+
+        # Uninstall must fail closed if install.lock is a symlink
+        lock_target = self.base / 'lock-victim.txt'
+        lock_target.write_text('keep', encoding='utf-8')
+        lock_link = self.state_dir / 'install.lock'
+        if lock_link.exists():
+            lock_link.unlink()
+        lock_link.symlink_to(lock_target)
+        with self.assertRaises(hs.StateError):
+            installer.uninstall(remove_state=False)
+        lock_link.unlink()
+        self.assertEqual(lock_target.read_text(encoding='utf-8'), 'keep')
+
+        # Default uninstall cleans Uninstall-Guard.bat and install.lock while preserving proxy.txt
+        (self.state_dir / 'Uninstall-Guard.bat').write_text('@echo off\r\n', encoding='utf-8')
+        (self.state_dir / 'proxy.txt').write_text('7897\n', encoding='utf-8')
+        with patch('builtins.print'):
+            installer.uninstall(remove_state=False)
+        self.assertFalse((self.state_dir / 'Uninstall-Guard.bat').exists())
+        self.assertFalse((self.state_dir / 'install.lock').exists())
+        self.assertTrue((self.state_dir / 'proxy.txt').is_file())
+
+    def test_elevated_proxybridge_uses_encoded_command_and_admin_reverify(self):
+        import base64
+
+        spaced_dir = self.base / 'User With Spaces' / "O'Brien"
+        spaced_dir.mkdir(parents=True)
+        setup_exe = spaced_dir / 'ProxyBridge-Setup-4.3.0.exe'
+        setup_exe.write_bytes(b'MZ-fake')
+
+        captured = []
+        captured_scripts = []
+
+        def fake_run(cmd, **kwargs):
+            captured.append(cmd)
+            outer = cmd[-1]
+            b64 = outer.split('-EncodedCommand ', 1)[1].split("'", 1)[0]
+            loader = base64.b64decode(b64).decode('utf-16-le')
+            ps1_path = loader.split("ReadAllBytes('", 1)[1].split("');", 1)[0].replace("''", "'")
+            captured_scripts.append(Path(ps1_path).read_bytes())
+            return _cp(cmd, 0, '', '')
+
+        wi.run_elevated_proxybridge_install(
+            setup_exe,
+            expected_sha256='ab' * 32,
+            run=fake_run,
+        )
+        self.assertEqual(len(captured), 1)
+        outer_cmd = captured[0][-1]
+        self.assertIn('-EncodedCommand ', outer_cmd)
+        self.assertNotIn('-File ', outer_cmd)
+        self.assertIn('NativeErrorCode -eq 1223', outer_cmd)
+
+        # Compact loader must stay well below Windows ShellExecuteExW ~2,080-char parameter limit
+        arg_str = outer_cmd.split("-ArgumentList '", 1)[1].split("'", 1)[0]
+        self.assertLess(len(arg_str), 1500, f'ShellExecuteExW arg_str too long: {len(arg_str)}')
+
+        b64_token = outer_cmd.split('-EncodedCommand ', 1)[1].split("'", 1)[0]
+        loader_decoded = base64.b64decode(b64_token).decode('utf-16-le')
+        script_bytes = captured_scripts[0]
+        script_sha = hashlib.sha256(script_bytes).hexdigest().upper()
+        self.assertIn(script_sha, loader_decoded)
+        self.assertIn('ReadAllBytes', loader_decoded)
+        self.assertIn('[scriptblock]::Create', loader_decoded)
+
+        decoded = script_bytes.decode('utf-8')
+        self.assertIn('ProgramData', decoded)
+        self.assertIn('ReparsePoint', decoded)
+        self.assertIn('CreateDirectory($stage, $acl)', decoded)
+        self.assertIn('SetAccessRuleProtection($true, $false)', decoded)
+        self.assertIn('Get-FileHash', decoded)
+        self.assertIn('AB' * 32, decoded)
+        self.assertIn('SubjectName.Format($true)', decoded)
+        self.assertIn("O''Brien", decoded)
+
+        # Distinct error handling for script tamper (20), SHA mismatch (21), UAC cancel (1223), generic (24)
+        with self.assertRaisesRegex(wi.WindowsInstallError, '篡改'):
+            wi.run_elevated_proxybridge_install(setup_exe, run=lambda cmd, **kw: _cp(cmd, 20, '', ''))
+        with self.assertRaisesRegex(wi.WindowsInstallError, 'SHA-256'):
+            wi.run_elevated_proxybridge_install(setup_exe, run=lambda cmd, **kw: _cp(cmd, 21, '', ''))
+        with self.assertRaisesRegex(wi.WindowsInstallError, '重解析点'):
+            wi.run_elevated_proxybridge_install(setup_exe, run=lambda cmd, **kw: _cp(cmd, 25, '', ''))
+        with self.assertRaisesRegex(wi.WindowsInstallError, '取消'):
+            wi.run_elevated_proxybridge_install(setup_exe, run=lambda cmd, **kw: _cp(cmd, 1223, '', ''))
+        with self.assertRaisesRegex(wi.WindowsInstallError, 'AppLocker blocked'):
+            wi.run_elevated_proxybridge_install(setup_exe, run=lambda cmd, **kw: _cp(cmd, 24, '', 'AppLocker blocked'))
+
+    @unittest.skipUnless(os.name == 'nt', 'Real Windows msvcrt lock, SID, and NTFS junction tests run on Windows')
+    def test_real_windows_msvcrt_lock_sid_and_ntfs_junction(self):
+        # 1. Real Windows user SID resolution
+        sid = wi.resolve_current_windows_user_id()
+        self.assertTrue(sid.startswith('S-1-5-'), f'unexpected Windows SID: {sid}')
+
+        # 2. Real msvcrt file_lock rejects concurrent lock acquisition from another process
+        lock_file = self.base / 'real.lock'
+        with hs.file_lock(lock_file):
+            probe = subprocess.run(
+                [
+                    sys.executable,
+                    '-B',
+                    '-c',
+                    (
+                        'import sys; from pathlib import Path; '
+                        f'sys.path.insert(0, {str(REPO)!r}); '
+                        'from common.helper_state import file_lock, StateError; '
+                        f'p = Path({str(lock_file)!r})\n'
+                        'try:\n'
+                        '    with file_lock(p): sys.exit(0)\n'
+                        'except StateError: sys.exit(42)\n'
+                    ),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=15.0,
+                check=False,
+            )
+            self.assertEqual(probe.returncode, 42, probe.stderr)
+
+        # 3. Real NTFS junction (mklink /J) detected and detached without touching victim
+        victim = self.base / 'real-victim'
+        victim.mkdir()
+        keep = victim / 'safe.txt'
+        keep.write_text('untouched', encoding='utf-8')
+        parent = self.base / 'real-parent'
+        parent.mkdir()
+        junc = parent / 'junc'
+        mk = subprocess.run(
+            [wi.resolve_windows_cmd_path(), '/c', 'mklink', '/J', str(junc), str(victim)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(mk.returncode, 0, mk.stderr)
+        self.assertTrue(hs.is_reparse_or_symlink(junc))
+        gc.rmtree_no_reparse(parent)
+        self.assertFalse(parent.exists())
+        self.assertTrue(keep.is_file())
+        self.assertEqual(keep.read_text(encoding='utf-8'), 'untouched')
 
 
 if __name__ == '__main__':

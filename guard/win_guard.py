@@ -41,6 +41,8 @@ from common.win_proxy import (  # noqa: E402
     probe_direct_windows,
     read_windows_internet_settings,
     repair_windows_proxy_override,
+    resolve_windows_powershell_path,
+    resolve_windows_schtasks_path,
 )
 from guard.core import (  # noqa: E402
     GuardError,
@@ -124,11 +126,15 @@ def pid_file_path(root: Path) -> Path:
     return Path(root) / 'guard.pid'
 
 
+MAX_PROCESS_NAMES_BYTES = 28 * 1024
+
+
 def load_effective_process_names(
     root: Path,
     base: str = DEFAULT_WINDOWS_PROCESS_NAMES,
+    max_bytes: int = MAX_PROCESS_NAMES_BYTES,
 ) -> str:
-    """Combine built-in Gemini/Antigravity process rules with optional user overrides."""
+    """Combine built-in Gemini/Antigravity process rules with optional user overrides (bounded < PB_STR_MAX)."""
     extra_path = extra_processes_file(root)
     if is_reparse_or_symlink(extra_path) or not extra_path.is_file():
         return base
@@ -148,10 +154,16 @@ def load_effective_process_names(
         return base
     existing = [p.strip() for p in base.split(';') if p.strip()]
     seen = {p.lower() for p in existing}
+    current_bytes = len(';'.join(existing).encode('utf-8'))
     for token in extras:
-        if token.lower() not in seen:
-            seen.add(token.lower())
-            existing.append(token)
+        if token.lower() in seen:
+            continue
+        added = len(token.encode('utf-8')) + (1 if existing else 0)
+        if current_bytes + added > max_bytes:
+            break
+        seen.add(token.lower())
+        existing.append(token)
+        current_bytes += added
     return ';'.join(existing)
 
 
@@ -167,6 +179,52 @@ def verify_proxybridge_installation(
         if is_reparse_or_symlink(item) or not item.is_file():
             return False, f'missing_file:{fname}'
     return True, 'ok'
+
+
+def _parse_x509_rdns(subject: str) -> Dict[str, List[str]]:
+    """Parse X.500 Subject string (e.g. `CN=Sourav Kalal, O=Sourav Kalal, C=IN`) into exact RDN map."""
+    rdns: Dict[str, List[str]] = {}
+    parts: List[str] = []
+    buf: List[str] = []
+    in_quotes = False
+    escaped = False
+    for ch in subject or '':
+        if escaped:
+            buf.append(ch)
+            escaped = False
+            continue
+        if ch == '\\':
+            escaped = True
+            continue
+        if ch == '"':
+            in_quotes = not in_quotes
+            continue
+        if ch == ',' and not in_quotes:
+            parts.append(''.join(buf).strip())
+            buf = []
+            continue
+        buf.append(ch)
+    if buf:
+        parts.append(''.join(buf).strip())
+
+    for part in parts:
+        if '=' not in part:
+            continue
+        key, val = part.split('=', 1)
+        k = key.strip().upper()
+        v = val.strip()
+        if k:
+            rdns.setdefault(k, []).append(v)
+    return rdns
+
+
+def _subject_matches_rdn(subject: str, expected_rdn: str) -> bool:
+    """Return True only when *subject* contains an exact RDN match (no substring spoofing)."""
+    if '=' not in expected_rdn:
+        return False
+    exp_key, exp_val = expected_rdn.split('=', 1)
+    rdns = _parse_x509_rdns(subject)
+    return exp_val.strip() in rdns.get(exp_key.strip().upper(), ())
 
 
 def verify_authenticode_files(
@@ -211,7 +269,7 @@ def verify_authenticode_files(
 
     try:
         completed = run(
-            ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', ps_script],
+            [resolve_windows_powershell_path(), '-NoProfile', '-NonInteractive', '-Command', ps_script],
             **kwargs,
         )
     except (OSError, subprocess.SubprocessError) as exc:
@@ -238,7 +296,7 @@ def verify_authenticode_files(
         path_str = str(item.get('Path', ''))
         if status != 'Valid':
             return False, f'signature_invalid:{Path(path_str).name or status}', normalized
-        if expected_cn not in subject or expected_org not in subject:
+        if not _subject_matches_rdn(subject, expected_cn) or not _subject_matches_rdn(subject, expected_org):
             return False, f'signer_mismatch:{Path(path_str).name}', normalized
         normalized.append(
             {
@@ -423,6 +481,10 @@ def _release_named_mutex(handle: Optional[int]) -> None:
 
 def _setup_logger(root: Path) -> logging.Logger:
     secure_directory(root)
+    log_path = root / 'guard-run.log'
+    backup_log = root / 'guard-run.log.1'
+    if is_reparse_or_symlink(log_path) or is_reparse_or_symlink(backup_log):
+        raise StateError('守护日志文件路径为软链接或重解析点，已拒绝写入。')
     logger = logging.getLogger(f'antigravity_win_guard.{os.getpid()}')
     logger.setLevel(logging.INFO)
     logger.propagate = False
@@ -433,7 +495,7 @@ def _setup_logger(root: Path) -> logging.Logger:
         except Exception:
             pass
     handler = RotatingFileHandler(
-        str(root / 'guard-run.log'),
+        str(log_path),
         maxBytes=512 * 1024,
         backupCount=1,
         encoding='utf-8',
@@ -532,8 +594,9 @@ class WindowsProxyGuardSupervisor:
         try:
             return load_custom_proxy_file(path)
         except ValueError as exc:
-            self._last_error = f'invalid_proxy_txt:{exc}'
-            self.logger.warning('Ignoring invalid proxy.txt entry: %s', sanitize_line(str(exc)))
+            safe_msg = sanitize_line(str(exc)).replace(str(path), path.name)
+            self._last_error = f'invalid_proxy_txt:{safe_msg}'
+            self.logger.warning('Ignoring invalid proxy.txt entry: %s', safe_msg)
             return []
 
     def _write_status(
@@ -593,6 +656,7 @@ class WindowsProxyGuardSupervisor:
             reg_reader=self.reg_reader,
             reg_writer=self.reg_writer,
             notify_wininet=self.notify_wininet,
+            state_dir=self.root,
         )
         if result.get('repaired'):
             self._bypass_repaired = True
@@ -850,7 +914,7 @@ class WindowsProxyGuardSupervisor:
             self.logger.warning('ProxyBridgeSvc IPC start failed (%s); backing off %.0fs', self._last_error, delay)
             self._write_status('error')
             return 'error'
-        except GuardError as exc:
+        except (GuardError, ValueError) as exc:
             self._had_active_bridge = False
             self._consecutive_bridge_failures += 1
             delay = min(30.0, 2.0 ** min(4, self._consecutive_bridge_failures))
@@ -897,12 +961,26 @@ class WindowsProxyGuardSupervisor:
                 try:
                     self.logger.info('Windows ProxyGuard supervisor started (pid=%d)', os.getpid())
                     while not self._stop_event.is_set():
-                        self.step()
-                        wait_seconds = (
+                        step_backoff = 0.0
+                        try:
+                            self.step()
+                        except Exception as exc:
+                            self._consecutive_bridge_failures += 1
+                            delay = min(30.0, 2.0 ** min(4, self._consecutive_bridge_failures))
+                            self._backoff_until = time.monotonic() + delay
+                            step_backoff = delay
+                            self._last_error = f'step_error:{type(exc).__name__}'
+                            self.logger.exception(
+                                'Unexpected error in supervisor step; backing off %.0fs',
+                                delay,
+                            )
+                            self._write_status('error')
+                        base_wait = (
                             self.fast_interval
                             if self._state == 'active'
                             else max(self.fast_interval, 3.0)
                         )
+                        wait_seconds = max(base_wait, step_backoff)
                         self._wake_event.wait(timeout=wait_seconds)
                         self._wake_event.clear()
                 finally:
@@ -940,7 +1018,7 @@ def query_scheduled_task_exists(
         'creationflags': _CREATE_NO_WINDOW,
     }
     try:
-        res = run(['schtasks.exe', '/Query', '/TN', task_name], **kwargs)
+        res = run([resolve_windows_schtasks_path(), '/Query', '/TN', task_name], **kwargs)
     except (OSError, subprocess.SubprocessError):
         return False
     return getattr(res, 'returncode', 1) == 0
@@ -999,7 +1077,12 @@ def collect_windows_status(
     }
 
 
-def _cmd_set_proxy(root: Path, spec: Optional[str], clear: bool) -> int:
+def _cmd_set_proxy(
+    root: Path,
+    spec: Optional[str],
+    clear: bool,
+    from_stdin: bool = False,
+) -> int:
     secure_directory(root)
     target = custom_proxy_file(root)
     if is_reparse_or_symlink(target):
@@ -1011,11 +1094,14 @@ def _cmd_set_proxy(root: Path, spec: Optional[str], clear: bool) -> int:
             pass
         print('已清除自定义代理配置，后台守护将在 2 秒内自动恢复系统代理或本地端口探测。')
     else:
-        if not spec:
-            raise GuardError('请提供代理地址或端口，例如 7897 或 socks5://127.0.0.1:10808')
-        endpoint = parse_proxy_spec(spec, allow_auth=True, default_source='custom')
-        write_atomic_text_nofollow(target, spec.strip() + '\n')
-        print(f'已保存自定义代理（凭据已脱敏，2 秒内自动生效）: {endpoint.redacted()}')
+        raw_spec = sys.stdin.read().strip() if from_stdin else (spec or '').strip()
+        if not raw_spec:
+            raise GuardError('请提供代理地址或端口，例如 7897 或 socks5://127.0.0.1:10808（含账密建议通过 --stdin 传入）')
+        endpoint = parse_proxy_spec(raw_spec, allow_auth=True, default_source='custom')
+        if endpoint.has_auth and not from_stdin:
+            print('提示: 为避免凭据出现在终端历史或进程列表中，下次建议改用 `--stdin` 管道传入。', file=sys.stderr)
+        write_atomic_text_nofollow(target, raw_spec + '\n')
+        print(f'已保存自定义代理（仅保存在当前用户私有目录，输出与日志已脱敏，2 秒内自动生效）: {endpoint.redacted()}')
     return 0
 
 
@@ -1047,6 +1133,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     sp = sub.add_parser('set-proxy', help='Save or clear custom loopback proxy')
     sp.add_argument('spec', nargs='?')
     sp.add_argument('--clear', action='store_true')
+    sp.add_argument('--stdin', action='store_true', dest='from_stdin', help='Read proxy spec from stdin (avoids CLI argv/history exposure)')
 
     un = sub.add_parser('uninstall', help='Stop guard, remove scheduled task and runtime')
     un.add_argument('--remove-state', action='store_true')
@@ -1083,12 +1170,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
 
     if args.command == 'repair-bypass':
-        res = repair_windows_proxy_override()
+        res = repair_windows_proxy_override(state_dir=root, force=True)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if not res.get('error') else 1
 
     if args.command == 'set-proxy':
-        return _cmd_set_proxy(root, args.spec, args.clear)
+        return _cmd_set_proxy(root, args.spec, args.clear, from_stdin=args.from_stdin)
 
     if args.command == 'uninstall':
         return _cmd_uninstall(

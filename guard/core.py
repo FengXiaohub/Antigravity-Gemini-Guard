@@ -9,6 +9,7 @@ import re
 import stat
 import subprocess
 import tempfile
+import time
 from typing import Any, Callable, FrozenSet, List, Optional, Tuple
 import urllib.error
 import urllib.request
@@ -260,7 +261,12 @@ def download_file_verified(
     except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
         raise _DownloadTransportError(f'failed to download asset: {sanitize_line(str(exc))}') from exc
 
-    fd, tmp_name = tempfile.mkstemp(prefix=f'.{dest_path.name}.', suffix='.part', dir=str(dest_path.parent))
+    try:
+        fd, tmp_name = tempfile.mkstemp(prefix=f'.{dest_path.name}.', suffix='.part', dir=str(dest_path.parent))
+    except OSError as exc:
+        with contextlib.suppress(Exception):
+            resp.close()
+        raise GuardError(f'failed to create temporary download file: {exc}') from exc
     part_path = Path(tmp_name)
     digest = hashlib.sha256()
     total = 0
@@ -337,9 +343,16 @@ def _download_file_via_curl(
     stall_seconds = int(max(10.0, min(30.0, timeout)))
     total_budget = timeout if max_total_time is None else max(timeout, max_total_time)
     max_time = int(max(10.0, total_budget))
+    deadline = time.monotonic() + float(max_time)
 
     for hop in range(max_redirs + 1):
         current_url = validate_download_url(current_url, allowed_hosts=allowed_hosts)
+        remaining = deadline - time.monotonic()
+        if hop > 0 and remaining <= 0.0:
+            raise _DownloadTransportError('curl total download time budget exhausted across redirects')
+        hop_max_time = max_time if hop == 0 else max(1, int(remaining))
+        hop_stall = min(stall_seconds, hop_max_time)
+        hop_connect = min(connect_timeout, hop_max_time)
         fd, tmp_name = tempfile.mkstemp(prefix=f'.{dest_path.name}.', suffix='.part', dir=str(dest_path.parent))
         part_path = Path(tmp_name)
         try:
@@ -358,13 +371,13 @@ def _download_file_via_curl(
                 '--proto-redir',
                 '=https',
                 '--connect-timeout',
-                str(connect_timeout),
+                str(hop_connect),
                 '--max-time',
-                str(max_time),
+                str(hop_max_time),
                 '--speed-limit',
                 '1024',
                 '--speed-time',
-                str(stall_seconds),
+                str(hop_stall),
                 '--max-filesize',
                 str(int(max_bytes)),
                 '--user-agent',
@@ -385,7 +398,7 @@ def _download_file_via_curl(
 
             kwargs: dict = {
                 'capture_output': True,
-                'timeout': float(max_time) + 10.0,
+                'timeout': float(hop_max_time) + 10.0,
                 'check': False,
             }
             if creationflags:

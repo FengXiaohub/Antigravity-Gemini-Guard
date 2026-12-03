@@ -2,13 +2,16 @@
 
 import ctypes
 from ctypes import wintypes
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from urllib.parse import urlsplit
 
+from common.helper_state import StateError, is_reparse_or_symlink, write_json
 from common.proxy_discovery import (
     COMMON_PORTS,
     DEFAULT_PROBE_TIMEOUT,
@@ -78,8 +81,18 @@ _TUN_INCLUDE_KEYWORDS: Tuple[str, ...] = (
     'fortinet',
     'fortissl',
     'pulse secure',
-    'tun',
-    'vpn',
+    'pptp',
+    'l2tp',
+    'sstp',
+    'ikev2',
+)
+
+_TUN_WORD_BOUNDARY_RE = re.compile(r'(?<![a-z0-9])(tun|vpn)(?![a-z])', re.IGNORECASE)
+
+_PPPOE_NON_VPN_KEYWORDS: Tuple[str, ...] = (
+    'pppoe',
+    '宽带',
+    'broadband',
 )
 
 _TUN_EXCLUDE_KEYWORDS: Tuple[str, ...] = (
@@ -200,6 +213,36 @@ def parse_windows_proxy_server(proxy_server: str, proxy_enable: int = 1) -> List
     return results
 
 
+def _parse_proxy_enable(val: Any) -> int:
+    """Parse HKCU ProxyEnable tolerantly across DWORD, REG_BINARY, or malformed string values."""
+    if val is None:
+        return 0
+    if isinstance(val, bool):
+        return 1 if val else 0
+    if isinstance(val, int):
+        return val
+    if isinstance(val, (bytes, bytearray)):
+        if not val:
+            return 0
+        return int.from_bytes(val[:4], 'little', signed=False)
+    if isinstance(val, str):
+        cleaned = val.strip().lower()
+        if not cleaned:
+            return 0
+        if cleaned.isdigit():
+            try:
+                return int(cleaned)
+            except ValueError:
+                return 0
+        if cleaned in ('true', 'on'):
+            return 1
+        return 0
+    try:
+        return int(val)
+    except (ValueError, TypeError):
+        return 0
+
+
 def read_windows_internet_settings(
     reg_reader: Optional[Callable[[], Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
@@ -207,7 +250,7 @@ def read_windows_internet_settings(
     if reg_reader is not None:
         data = reg_reader()
         return {
-            'ProxyEnable': int(data.get('ProxyEnable', 0) or 0),
+            'ProxyEnable': _parse_proxy_enable(data.get('ProxyEnable', 0)),
             'ProxyServer': str(data.get('ProxyServer', '') or ''),
             'ProxyOverride': str(data.get('ProxyOverride', '') or ''),
             'AutoConfigURL': str(data.get('AutoConfigURL', '') or ''),
@@ -233,7 +276,7 @@ def read_windows_internet_settings(
                 try:
                     val, _ = winreg.QueryValueEx(key, name)
                     if name == 'ProxyEnable':
-                        result[name] = int(val or 0)
+                        result[name] = _parse_proxy_enable(val)
                     else:
                         result[name] = str(val or '')
                 except FileNotFoundError:
@@ -308,19 +351,51 @@ def normalize_windows_proxy_override(raw_override: str) -> str:
     return ';'.join(tokens)
 
 
+def proxy_override_backup_path(state_dir: Path) -> Path:
+    return Path(state_dir) / 'proxyoverride-backup.json'
+
+
 def repair_windows_proxy_override(
     reg_reader: Optional[Callable[[], Dict[str, Any]]] = None,
     reg_writer: Optional[Callable[[str], None]] = None,
     notify_wininet: Optional[Callable[[], bool]] = None,
+    state_dir: Optional[Path] = None,
+    force: bool = False,
 ) -> Dict[str, Any]:
     """
     Ensure Windows `ProxyOverride` protects loopback traffic without leaking private domains.
+
+    Skips registry mutation when manual proxy and PAC are both inactive (unless *force* is True)
+    or when the user explicitly configured `<-loopback>` (e.g. Fiddler capture). When *state_dir*
+    is provided, records the original value in `proxyoverride-backup.json` once so uninstall can
+    safely restore it if unmodified externally.
     """
     settings = read_windows_internet_settings(reg_reader=reg_reader)
     current = settings.get('ProxyOverride', '')
+    had_pac = bool((settings.get('AutoConfigURL') or '').strip())
+    proxy_enabled = bool(settings.get('ProxyEnable'))
+    current_tokens = [x for x in current.replace(',', ';').split(';') if x.strip()]
+
+    if not force and not proxy_enabled and not had_pac:
+        return {
+            'repaired': False,
+            'entry_count': len(current_tokens),
+            'had_pac': had_pac,
+            'skipped_reason': 'proxy_disabled',
+            'error': None,
+        }
+
+    if '<-loopback>' in current.lower():
+        return {
+            'repaired': False,
+            'entry_count': len(current_tokens),
+            'had_pac': had_pac,
+            'skipped_reason': 'explicit_no_loopback',
+            'error': None,
+        }
+
     normalized = normalize_windows_proxy_override(current)
     entry_count = len([x for x in normalized.split(';') if x])
-    had_pac = bool((settings.get('AutoConfigURL') or '').strip())
 
     if current.strip() == normalized:
         return {
@@ -342,6 +417,26 @@ def repair_windows_proxy_override(
             'had_pac': had_pac,
             'error': type(exc).__name__,
         }
+
+    if state_dir is not None:
+        backup_path = proxy_override_backup_path(Path(state_dir))
+        if not is_reparse_or_symlink(backup_path) and not is_reparse_or_symlink(backup_path.parent):
+            original_val = current
+            if backup_path.is_file():
+                try:
+                    existing = json.loads(backup_path.read_text(encoding='utf-8'))
+                    if (
+                        isinstance(existing, dict)
+                        and 'original' in existing
+                        and str(existing.get('written', '')).strip() == current.strip()
+                    ):
+                        original_val = str(existing['original'])
+                except (OSError, ValueError):
+                    pass
+            try:
+                write_json(backup_path, {'original': original_val, 'written': normalized})
+            except (OSError, StateError):
+                pass
     return {
         'repaired': True,
         'entry_count': entry_count,
@@ -350,16 +445,68 @@ def repair_windows_proxy_override(
     }
 
 
+def restore_windows_proxy_override(
+    state_dir: Path,
+    reg_reader: Optional[Callable[[], Dict[str, Any]]] = None,
+    reg_writer: Optional[Callable[[str], None]] = None,
+    notify_wininet: Optional[Callable[[], bool]] = None,
+) -> Dict[str, Any]:
+    """Restore backed-up `ProxyOverride` if current registry value still matches what we wrote."""
+    backup_path = proxy_override_backup_path(Path(state_dir))
+    if is_reparse_or_symlink(backup_path) or not backup_path.is_file():
+        return {'restored': False, 'reason': 'no_backup', 'error': None}
+    try:
+        data = json.loads(backup_path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {'restored': False, 'reason': 'invalid_backup', 'error': None}
+    if not isinstance(data, dict) or 'original' not in data or 'written' not in data:
+        return {'restored': False, 'reason': 'invalid_backup', 'error': None}
+
+    original = str(data['original'])
+    written = str(data['written'])
+    settings = read_windows_internet_settings(reg_reader=reg_reader)
+    current = settings.get('ProxyOverride', '')
+
+    if current.strip() != written.strip():
+        try:
+            backup_path.unlink()
+        except OSError:
+            pass
+        return {'restored': False, 'reason': 'modified_externally', 'error': None}
+
+    writer = _write_windows_proxy_override_registry if reg_writer is None else reg_writer
+    notifier = notify_wininet_proxy_changed if notify_wininet is None else notify_wininet
+    try:
+        writer(original)
+        notifier()
+    except OSError as exc:
+        return {'restored': False, 'reason': 'write_failed', 'error': type(exc).__name__}
+
+    try:
+        backup_path.unlink()
+    except OSError:
+        pass
+    return {'restored': True, 'reason': 'ok', 'error': None}
+
+
+def _matches_tun_keyword(combined: str) -> bool:
+    return any(kw in combined for kw in _TUN_INCLUDE_KEYWORDS) or bool(
+        _TUN_WORD_BOUNDARY_RE.search(combined)
+    )
+
+
 def is_tun_vpn_adapter(if_type: int, name: str, description: str) -> bool:
     """Return True if an interface descriptor represents an active VPN / TUN virtual NIC."""
     combined = f'{name or ""} {description or ""}'.strip().lower()
-    if any(excl in combined for excl in _TUN_EXCLUDE_KEYWORDS):
-        return False
     if if_type == IF_TYPE_SOFTWARE_LOOPBACK:
         return False
+    if any(excl in combined for excl in _TUN_EXCLUDE_KEYWORDS):
+        return False
     if if_type == IF_TYPE_PPP:
-        return True
-    if any(kw in combined for kw in _TUN_INCLUDE_KEYWORDS):
+        if any(pppoe in combined for pppoe in _PPPOE_NON_VPN_KEYWORDS):
+            return False
+        return _matches_tun_keyword(combined)
+    if _matches_tun_keyword(combined):
         return True
     if if_type == IF_TYPE_TUNNEL:
         return True
@@ -491,11 +638,31 @@ def detect_windows_tun_vpn(
     return None
 
 
+def resolve_windows_system_exe(*rel_parts: str) -> str:
+    """Resolve a trusted Windows System32 executable path using %SystemRoot%."""
+    sys_root = os.environ.get('SystemRoot', r'C:\Windows') or r'C:\Windows'
+    return str(Path(sys_root).joinpath('System32', *rel_parts))
+
+
+def resolve_windows_powershell_path() -> str:
+    """Locate Windows PowerShell 5.1 under System32 without searching CWD or user PATH."""
+    return resolve_windows_system_exe('WindowsPowerShell', 'v1.0', 'powershell.exe')
+
+
+def resolve_windows_schtasks_path() -> str:
+    """Locate schtasks.exe under System32 without searching CWD or user PATH."""
+    return resolve_windows_system_exe('schtasks.exe')
+
+
+def resolve_windows_cmd_path() -> str:
+    """Locate cmd.exe under System32 without searching CWD or user PATH."""
+    return resolve_windows_system_exe('cmd.exe')
+
+
 def resolve_windows_curl_path() -> str:
     """Locate built-in Windows 10/11 System32 curl.exe safely."""
-    sys_root = os.environ.get('SystemRoot', r'C:\Windows')
-    system_curl = Path(sys_root) / 'System32' / 'curl.exe'
-    if os.name == 'nt' and system_curl.is_file():
+    system_curl = Path(resolve_windows_system_exe('curl.exe'))
+    if os.name == 'nt':
         return str(system_curl)
     found = shutil.which('curl.exe') or shutil.which('curl')
     if found:

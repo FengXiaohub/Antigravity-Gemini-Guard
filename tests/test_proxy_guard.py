@@ -803,6 +803,28 @@ class ProxyGuardTests(unittest.TestCase):
         self.assertEqual(len(digest), 64)
         self.assertEqual(sorted(p.name for p in work.iterdir()), ['ProxyBridge.pkg'])
 
+        # If mkstemp fails, open response handle must still be closed
+        tracked_resp = _Resp(b'x')
+        with patch.object(gc.tempfile, 'mkstemp', side_effect=OSError('disk full')):
+            with self.assertRaises(gc.GuardError):
+                gc.download_file_verified(url, dest, opener=_Opener(tracked_resp))
+        self.assertTrue(tracked_resp.closed)
+
+        # Multi-hop curl redirects share one global deadline budget
+        hop_max_times = []
+        clock = iter([100.0, 100.0, 140.0])
+
+        def fake_redirect_curl(cmd, **kwargs):
+            hop_max_times.append(int(cmd[cmd.index('--max-time') + 1]))
+            if len(hop_max_times) == 1:
+                return _cp(cmd, 0, f'302\nhttps://objects.githubusercontent.com/p.pkg\n{cmd[-1]}'.encode('utf-8'), b'')
+            Path(cmd[cmd.index('-o') + 1]).write_bytes(b'ok')
+            return _cp(cmd, 0, f'200\n\n{cmd[-1]}'.encode('utf-8'), b'')
+
+        with patch.object(gc.time, 'monotonic', side_effect=lambda: next(clock)):
+            gc._download_file_via_curl(url, work / 'hop.pkg', timeout=60.0, max_total_time=100.0, run=fake_redirect_curl)
+        self.assertEqual(hop_max_times, [100, 60])
+
     def test_launchagent_plist_and_uninstall_preserve_custom_proxy_unless_requested(self):
         plist_bytes = pg.build_launchagent_plist(self.home)
         parsed = plistlib.loads(plist_bytes)

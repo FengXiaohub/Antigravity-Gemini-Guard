@@ -52,6 +52,8 @@ jobs:
       - name: Smoke-test official PSF-signed Embedded Python 3.12.10 runtime
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           $url = 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip'
           $expected = '4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3'
           $zip = Join-Path $env:RUNNER_TEMP 'py-embed.zip'
@@ -61,5 +63,7 @@ jobs:
           if ($actual -ne $expected) { throw "SHA256 mismatch: $actual" }
           Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
           & (Join-Path $dir 'python.exe') -B guard\win_guard.py --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "win_guard.py --help failed with exit code $LASTEXITCODE" }
           & (Join-Path $dir 'python.exe') -B windows\win_installer.py --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "win_installer.py --help failed with exit code $LASTEXITCODE" }
           Write-Host 'Embedded Python 3.12.10 smoke test passed'

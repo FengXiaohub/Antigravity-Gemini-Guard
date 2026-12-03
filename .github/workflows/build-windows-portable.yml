@@ -66,9 +66,13 @@ jobs:
           }
 
           # Smoke-test the assembled portable bundle using its own bundled Embedded Python
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           $bundlePy = Join-Path $pyDir 'python.exe'
           & $bundlePy -B (Join-Path $stage 'guard\win_guard.py') --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Bundled win_guard.py --help failed ($LASTEXITCODE)" }
           & $bundlePy -B (Join-Path $stage 'windows\win_installer.py') --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Bundled win_installer.py --help failed ($LASTEXITCODE)" }
 
           $outDir = Join-Path $env:RUNNER_TEMP 'dist'
           New-Item -ItemType Directory -Path $outDir -Force | Out-Null

@@ -212,6 +212,147 @@ class WindowsProxyParsingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'malformed proxy scheme'):
             pd.parse_proxy_spec('http:127.0.0.1:7897')
 
+    def test_proxy_enable_tolerant_parsing_and_proxyoverride_backup_restore(self):
+        import tempfile
+
+        for raw, expected in (
+            (1, 1),
+            (0, 0),
+            (True, 1),
+            (b'\x01\x00\x00\x00', 1),
+            (b'\x00\x00\x00\x00', 0),
+            (b'', 0),
+            ('1', 1),
+            ('yes', 0),
+            ('true', 1),
+            (None, 0),
+        ):
+            parsed = wp.read_windows_internet_settings(reg_reader=lambda v=raw: {'ProxyEnable': v})
+            self.assertEqual(parsed['ProxyEnable'], expected, f'raw={raw!r}')
+
+        with tempfile.TemporaryDirectory(prefix='win-po-test-') as td:
+            state_dir = Path(td)
+            reg_state = {
+                'ProxyEnable': 0,
+                'ProxyServer': '',
+                'ProxyOverride': '*.corp.example',
+                'AutoConfigURL': '',
+            }
+            writes = []
+
+            def writer(val):
+                writes.append(val)
+                reg_state['ProxyOverride'] = val
+
+            # ProxyEnable=0 and no PAC -> must NOT mutate ProxyOverride
+            res_skip = wp.repair_windows_proxy_override(
+                reg_reader=lambda: dict(reg_state),
+                reg_writer=writer,
+                notify_wininet=lambda: True,
+                state_dir=state_dir,
+            )
+            self.assertFalse(res_skip['repaired'])
+            self.assertEqual(res_skip.get('skipped_reason'), 'proxy_disabled')
+            self.assertEqual(writes, [])
+
+            # Explicit <-loopback> (e.g. Fiddler) -> must NOT override user intent
+            reg_state['ProxyEnable'] = 1
+            reg_state['ProxyOverride'] = '<-loopback>;*.corp.example'
+            res_fiddler = wp.repair_windows_proxy_override(
+                reg_reader=lambda: dict(reg_state),
+                reg_writer=writer,
+                notify_wininet=lambda: True,
+                state_dir=state_dir,
+            )
+            self.assertFalse(res_fiddler['repaired'])
+            self.assertEqual(res_fiddler.get('skipped_reason'), 'explicit_no_loopback')
+            self.assertEqual(writes, [])
+
+            # Active proxy without <-loopback> -> repairs and backs up original
+            reg_state['ProxyOverride'] = '*.corp.example'
+            res_ok = wp.repair_windows_proxy_override(
+                reg_reader=lambda: dict(reg_state),
+                reg_writer=writer,
+                notify_wininet=lambda: True,
+                state_dir=state_dir,
+            )
+            self.assertTrue(res_ok['repaired'])
+            self.assertTrue(wp.proxy_override_backup_path(state_dir).is_file())
+
+            # Restore when unmodified externally -> restores exact original value
+            restored = wp.restore_windows_proxy_override(
+                state_dir,
+                reg_reader=lambda: dict(reg_state),
+                reg_writer=writer,
+                notify_wininet=lambda: True,
+            )
+            self.assertTrue(restored['restored'])
+            self.assertEqual(reg_state['ProxyOverride'], '*.corp.example')
+            self.assertFalse(wp.proxy_override_backup_path(state_dir).exists())
+
+            # Repair again, then modify externally -> restore must NOT clobber external edit
+            wp.repair_windows_proxy_override(
+                reg_reader=lambda: dict(reg_state),
+                reg_writer=writer,
+                notify_wininet=lambda: True,
+                state_dir=state_dir,
+            )
+            reg_state['ProxyOverride'] = '*.user-edited.local;localhost'
+            restored2 = wp.restore_windows_proxy_override(
+                state_dir,
+                reg_reader=lambda: dict(reg_state),
+                reg_writer=writer,
+                notify_wininet=lambda: True,
+            )
+            self.assertFalse(restored2['restored'])
+            self.assertEqual(restored2['reason'], 'modified_externally')
+            self.assertEqual(reg_state['ProxyOverride'], '*.user-edited.local;localhost')
+
+            # External edit followed by second repair must back up the NEW external value (not stale corpA)
+            reg_state['ProxyOverride'] = '*.corpA.local'
+            wp.repair_windows_proxy_override(
+                reg_reader=lambda: dict(reg_state),
+                reg_writer=writer,
+                notify_wininet=lambda: True,
+                state_dir=state_dir,
+            )
+            reg_state['ProxyOverride'] = '*.corpB.local'
+            wp.repair_windows_proxy_override(
+                reg_reader=lambda: dict(reg_state),
+                reg_writer=writer,
+                notify_wininet=lambda: True,
+                state_dir=state_dir,
+            )
+            restored3 = wp.restore_windows_proxy_override(
+                state_dir,
+                reg_reader=lambda: dict(reg_state),
+                reg_writer=writer,
+                notify_wininet=lambda: True,
+            )
+            self.assertTrue(restored3['restored'])
+            self.assertEqual(reg_state['ProxyOverride'], '*.corpB.local')
+
+            # Failed registry write must not create a stale backup file
+            reg_state['ProxyOverride'] = '*.corpC.local'
+            res_fail = wp.repair_windows_proxy_override(
+                reg_reader=lambda: dict(reg_state),
+                reg_writer=lambda _v: (_ for _ in ()).throw(OSError('access denied')),
+                notify_wininet=lambda: True,
+                state_dir=state_dir,
+            )
+            self.assertFalse(res_fail['repaired'])
+            self.assertFalse(wp.proxy_override_backup_path(state_dir).exists())
+
+    def test_pppoe_broadband_and_word_boundary_not_misclassified_as_vpn(self):
+        self.assertFalse(wp.is_tun_vpn_adapter(wp.IF_TYPE_PPP, '宽带连接', 'WAN Miniport (PPPOE)'))
+        self.assertFalse(wp.is_tun_vpn_adapter(wp.IF_TYPE_PPP, 'Broadband Connection', 'PPPoE Adapter'))
+        self.assertFalse(wp.is_tun_vpn_adapter(wp.IF_TYPE_ETHERNET_CSMACD, 'Ethernet 2', 'Fortune Networks USB NIC'))
+        self.assertTrue(wp.is_tun_vpn_adapter(wp.IF_TYPE_PPP, 'Office', 'WAN Miniport (PPTP)'))
+        self.assertTrue(wp.is_tun_vpn_adapter(wp.IF_TYPE_PPP, 'Office', 'WAN Miniport (L2TP)'))
+        self.assertTrue(wp.is_tun_vpn_adapter(wp.IF_TYPE_PROP_VIRTUAL, 'tun0', 'Generic Virtual Adapter'))
+        self.assertTrue(wp.is_tun_vpn_adapter(wp.IF_TYPE_PROP_VIRTUAL, 'vpn1', 'Generic Virtual Adapter'))
+        self.assertTrue(wp.is_tun_vpn_adapter(wp.IF_TYPE_PROP_VIRTUAL, 'utun0', 'Custom tun adapter'))
+
     @unittest.skipUnless(os.name == 'nt', 'Real Win32 iphlpapi ABI check runs on Windows')
     def test_real_windows_iphlpapi_route_inspection(self):
         info = wp._inspect_windows_default_route_iphlpapi()

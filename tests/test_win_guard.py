@@ -1,3 +1,4 @@
+import io
 import json
 import logging
 import subprocess
@@ -373,6 +374,109 @@ class WindowsGuardSupervisorTests(unittest.TestCase):
         sup._last_health_check = -999.0
         sup.step()
         self.assertEqual(len(noproxy_calls), before_stop_probe)
+
+
+    def test_authenticode_exact_rdn_matching_rejects_impostor_substring(self):
+        fake_exe = self.pb_dir / 'ProxyBridgeSvc.exe'
+
+        def make_run(subject):
+            def _run(cmd, **kwargs):
+                payload = [{
+                    'Path': str(fake_exe),
+                    'Status': 'Valid',
+                    'Subject': subject,
+                    'Thumbprint': 'AABBCC',
+                }]
+                return _cp(cmd, 0, json.dumps(payload), '')
+            return _run
+
+        ok_good, reason_good, _ = wg.verify_authenticode_files(
+            [fake_exe],
+            run=make_run('CN=Sourav Kalal, O=Sourav Kalal, S=Maharashtra, C=IN'),
+        )
+        self.assertTrue(ok_good, reason_good)
+
+        ok_bad_cn, reason_bad_cn, _ = wg.verify_authenticode_files(
+            [fake_exe],
+            run=make_run('CN=Sourav Kalal Impostor Ltd, O=Sourav Kalal, C=IN'),
+        )
+        self.assertFalse(ok_bad_cn)
+        self.assertIn('signer_mismatch', reason_bad_cn)
+
+        ok_bad_o, reason_bad_o, _ = wg.verify_authenticode_files(
+            [fake_exe],
+            run=make_run('CN=Sourav Kalal, O=Fake Sourav Kalal Corp, C=IN'),
+        )
+        self.assertFalse(ok_bad_o)
+        self.assertIn('signer_mismatch', reason_bad_o)
+
+    def test_supervisor_survives_malformed_registry_oversized_extra_procs_and_step_exception(self):
+        # 1. Oversized extra-processes.txt (> 40 KiB) is bounded safely under PB_STR_MAX
+        self.root.mkdir(parents=True, exist_ok=True)
+        extra = wg.extra_processes_file(self.root)
+        extra.write_text('\n'.join(f'tool_{i}.exe' for i in range(4000)), encoding='utf-8')
+        effective = wg.load_effective_process_names(self.root)
+        self.assertLessEqual(len(effective.encode('utf-8')), wg.MAX_PROCESS_NAMES_BYTES)
+
+        # 2. run_forever catches unexpected exceptions in step() without terminating the supervisor
+        bridge = _FakeBridgeClient()
+        sup = wg.WindowsProxyGuardSupervisor(
+            state_dir=self.root,
+            bridge=bridge,
+            proxybridge_dir=self.pb_dir,
+            reg_reader=lambda: {'ProxyEnable': b'\x01\x00\x00\x00', 'ProxyServer': '', 'ProxyOverride': ''},
+            reg_writer=lambda v: None,
+            notify_wininet=lambda: True,
+            route_inspector=lambda: None,
+            service_querier=lambda: ('running', 100),
+            process_lister=lambda: [],
+            signature_verifier=lambda _d: (True, 'ok'),
+            run=lambda cmd, **kw: _cp(cmd, 7, b'000', b''),
+            port_checker=lambda h, p: False,
+            fast_interval=0.01,
+            logger=_null_logger(),
+        )
+        calls = {'n': 0}
+        wait_timeouts = []
+
+        def flaky_step():
+            calls['n'] += 1
+            if calls['n'] <= 2:
+                raise RuntimeError('transient boom')
+            sup.request_stop()
+            return 'no_proxy'
+
+        def fake_wait(timeout=None):
+            wait_timeouts.append(timeout)
+            return False
+
+        with patch.object(sup, 'step', side_effect=flaky_step), \
+                patch.object(sup._wake_event, 'wait', side_effect=fake_wait), \
+                patch.object(wg, '_acquire_named_mutex', return_value=1), \
+                patch.object(wg, '_release_named_mutex'):
+            rc = sup.run_forever()
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls['n'], 3)
+        # Exponential backoff actually governs the loop wait on repeated exceptions
+        self.assertGreaterEqual(wait_timeouts[1], 4.0)
+
+        # 3. _setup_logger refuses symlinked guard-run.log
+        target = self.root / 'victim.txt'
+        target.write_text('keep', encoding='utf-8')
+        log_link = self.root / 'guard-run.log'
+        if log_link.exists():
+            log_link.unlink()
+        log_link.symlink_to(target)
+        with self.assertRaises(wg.StateError):
+            wg._setup_logger(self.root)
+        log_link.unlink()
+
+        # 4. set-proxy --stdin reads from stdin cleanly without argv exposure
+        with patch.object(sys, 'stdin', io.StringIO('socks5://u:Pass99@127.0.0.1:10808\n')), \
+                patch('builtins.print'):
+            rc_sp = wg._cmd_set_proxy(self.root, None, clear=False, from_stdin=True)
+        self.assertEqual(rc_sp, 0)
+        self.assertTrue(wg.custom_proxy_file(self.root).is_file())
 
 
 if __name__ == '__main__':

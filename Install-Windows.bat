@@ -4,7 +4,9 @@ chcp 65001 >nul
 title Antigravity-Gemini-Guard Windows 一键安装
 
 set "SCRIPT_DIR=%~dp0"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%windows\bootstrap.ps1" -Action install %*
+set "PS_EXE=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%PS_EXE%" set "PS_EXE=powershell.exe"
+"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%windows\bootstrap.ps1" -Action install %*
 set "RC=%ERRORLEVEL%"
 
 echo.
