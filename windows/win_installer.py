@@ -49,10 +49,8 @@ from guard.core import (  # noqa: E402
     GuardError,
     PROXYBRIDGE_ALLOWED_HOSTS,
     detach_reparse_point,
-    download_file_verified,
+    download_file_with_fallback,
     rmtree_no_reparse,
-    sha256_file,
-    validate_download_url,
     write_atomic_text_nofollow,
 )
 from guard.win_guard import (  # noqa: E402
@@ -245,96 +243,30 @@ def download_asset_with_proxy_fallback(
     run: Callable = subprocess.run,
     curl_path: Optional[str] = None,
     timeout: float = 90.0,
+    max_total_time: float = 900.0,
 ) -> str:
     """
     Download *url* verifying HTTPS host allowlist and SHA-256.
 
-    When *proxy_endpoint* is active (including SOCKS5 or Tier-3 local proxy without system proxy),
-    downloads first via Windows `System32\\curl.exe` with credentials passed solely via stdin `-K -`
-    and validates the final effective redirect URL against *allowed_hosts*; falls back cleanly to
-    `download_file_verified` if `curl.exe` is unavailable or fails.
+    Delegates to `guard.core.download_file_with_fallback`: uses Windows `System32\\curl.exe`
+    with `--http1.1`, stdin-only `-K -` credentials, and hop-by-hop redirect allowlist validation
+    when *proxy_endpoint* is active (or as automatic fallback if `urllib` hits TLS/network errors).
+    curl aborts on stalls (<1 KiB/s for the stall window) or after *max_total_time* seconds.
     """
-    checked_url = validate_download_url(url, allowed_hosts=allowed_hosts)
-    dest_path = Path(dest_path)
-    if is_reparse_or_symlink(dest_path) or is_reparse_or_symlink(dest_path.parent):
-        raise GuardError(f'拒绝下载到软链接或重解析点路径: {dest_path}')
-
-    if opener is None and proxy_endpoint is not None:
-        part_path = dest_path.with_name(f'.{dest_path.name}.part')
-        if is_reparse_or_symlink(part_path):
-            raise GuardError(f'拒绝写入异常临时路径: {part_path}')
-        binary = resolve_windows_curl_path() if curl_path is None else curl_path
-        cmd: List[str] = [
-            binary,
-            '-fsSL',
-            '--proto',
-            '=https',
-            '--proto-redir',
-            '=https',
-            '--max-redirs',
-            '5',
-            '--connect-timeout',
-            '10',
-            '--max-time',
-            str(int(max(10.0, timeout))),
-            '--max-filesize',
-            str(int(max_bytes)),
-            '--proxy',
-            proxy_endpoint.proxy_url_no_auth(),
-        ]
-        stdin_bytes = proxy_endpoint.curl_config_bytes()
-        if stdin_bytes is not None:
-            cmd.extend(['-K', '-'])
-        cmd.extend(['-o', str(part_path), '-w', '%{url_effective}', checked_url])
-
-        kwargs: Dict[str, Any] = {
-            'capture_output': True,
-            'timeout': timeout + 10.0,
-            'check': False,
-        }
-        if os.name == 'nt':
-            kwargs['creationflags'] = _CREATE_NO_WINDOW
-        if stdin_bytes is not None:
-            kwargs['input'] = stdin_bytes
-
-        try:
-            completed = run(cmd, **kwargs)
-            if getattr(completed, 'returncode', 1) == 0 and part_path.is_file() and not is_reparse_or_symlink(part_path):
-                raw_out = getattr(completed, 'stdout', b'')
-                eff_url = (
-                    raw_out.decode('utf-8', errors='replace').strip()
-                    if isinstance(raw_out, bytes)
-                    else str(raw_out).strip()
-                )
-                if eff_url:
-                    validate_download_url(eff_url, allowed_hosts=allowed_hosts)
-                size = part_path.stat().st_size
-                if size > max_bytes:
-                    raise GuardError('downloaded asset exceeds maximum allowed size')
-                actual = sha256_file(part_path).lower()
-                if actual != expected_sha256.strip().lower():
-                    raise GuardError(f'SHA-256 mismatch: expected {expected_sha256.lower()}, got {actual}')
-                os.replace(str(part_path), str(dest_path))
-                return actual
-        except GuardError:
-            with contextlib.suppress(OSError):
-                part_path.unlink()
-            raise
-        except (OSError, subprocess.SubprocessError):
-            pass
-        finally:
-            with contextlib.suppress(OSError):
-                if part_path.exists():
-                    part_path.unlink()
-
-    return download_file_verified(
-        checked_url,
+    binary = resolve_windows_curl_path() if curl_path is None else curl_path
+    return download_file_with_fallback(
+        url,
         dest_path,
         expected_sha256=expected_sha256,
         max_bytes=max_bytes,
         allowed_hosts=allowed_hosts,
+        proxy_endpoint=proxy_endpoint,
         opener=opener,
+        run=run,
+        curl_path=binary,
         timeout=timeout,
+        creationflags=_CREATE_NO_WINDOW if os.name == 'nt' else 0,
+        max_total_time=max_total_time,
     )
 
 

@@ -518,6 +518,10 @@ class ProxyGuardTests(unittest.TestCase):
             pg.validate_download_url('http://download.interceptsuite.com/foo.pkg')
         with self.assertRaises(pg.GuardError):
             pg.validate_download_url('https://evil.example.com/ProxyBridge.pkg')
+        with self.assertRaises(pg.GuardError):
+            pg.validate_download_url('https://user:pass@github.com/foo.pkg')
+        with self.assertRaises(pg.GuardError):
+            pg.validate_download_url('https://github.com/foo.pkg\n--insecure')
         pg.validate_download_url(
             'https://github.com/InterceptSuite/ProxyBridge/releases/download/v4.1.3_Macos/ProxyBridge.pkg'
         )
@@ -540,6 +544,264 @@ class ProxyGuardTests(unittest.TestCase):
                 return _cp(cmd, 0, 'source=Notarized Developer ID\n', '')
 
             pg.verify_pkg_signature(pkg_path, run=fake_good)
+
+    def test_macos_manifest_and_pkg_download_fallback_to_curl_and_enforce_redirect_allowlist(self):
+        manifest_body = json.dumps({
+            'macos': {
+                'version': '4.1.3',
+                'download': 'https://github.com/InterceptSuite/ProxyBridge/releases/download/v4.1.3_Macos/ProxyBridge.pkg',
+            }
+        }).encode('utf-8')
+        pkg_bytes = b'fake-notarized-proxybridge-pkg-bytes'
+
+        # 1. When urllib times out on TLS handshake (no discovered proxy), automatically falls back to /usr/bin/curl --http1.1
+        curl_cmds = []
+
+        def fake_curl_direct(cmd, **kwargs):
+            curl_cmds.append((cmd, kwargs))
+            out_idx = cmd.index('-o') + 1
+            url = cmd[-1]
+            if url == pg.PROXYBRIDGE_MANIFEST_URL:
+                Path(cmd[out_idx]).write_bytes(manifest_body)
+                return _cp(cmd, 0, f'200\n\n{url}'.encode('utf-8'), b'')
+            if 'github.com' in url:
+                return _cp(
+                    cmd,
+                    0,
+                    f'302\nhttps://objects.githubusercontent.com/pkg/ProxyBridge.pkg\n{url}'.encode('utf-8'),
+                    b'',
+                )
+            Path(cmd[out_idx]).write_bytes(pkg_bytes)
+            return _cp(cmd, 0, f'200\n\n{url}'.encode('utf-8'), b'')
+
+        with patch('guard.core.download_file_verified', side_effect=pg.download_file_with_fallback.__globals__['_DownloadTransportError']('TLS handshake timed out')):
+            pkg_url, version = pg.fetch_proxybridge_manifest(run=fake_curl_direct)
+            self.assertEqual(version, '4.1.3')
+            self.assertIn('github.com/InterceptSuite/ProxyBridge', pkg_url)
+
+            dest_pkg = self.home / 'ProxyBridge.pkg'
+            pg._download_pkg(pkg_url, dest_pkg, run=fake_curl_direct)
+            self.assertEqual(dest_pkg.read_bytes(), pkg_bytes)
+
+        self.assertEqual(len(curl_cmds), 3)
+        self.assertEqual(curl_cmds[0][0][0], '/usr/bin/curl')
+        self.assertEqual(curl_cmds[0][0][1], '-q')
+        self.assertIn('--http1.1', curl_cmds[0][0])
+        self.assertNotIn('-L', curl_cmds[0][0])
+
+        # 2. Discovered authenticated SOCKS5 proxy uses curl directly with stdin -K - (never in argv)
+        auth_ep = pd.parse_proxy_spec('socks5://bob:TopSecret42@127.0.0.1:12000')
+        proxy_calls = []
+
+        def fake_curl_proxy(cmd, **kwargs):
+            proxy_calls.append((cmd, kwargs))
+            out_idx = cmd.index('-o') + 1
+            Path(cmd[out_idx]).write_bytes(manifest_body)
+            return _cp(cmd, 0, f'200\n\n{cmd[-1]}'.encode('utf-8'), b'')
+
+        pkg_url2, _ = pg.fetch_proxybridge_manifest(proxy_endpoint=auth_ep, run=fake_curl_proxy)
+        self.assertIn('ProxyBridge.pkg', pkg_url2)
+        cmd0, kw0 = proxy_calls[0]
+        self.assertIn('socks5h://127.0.0.1:12000', cmd0)
+        self.assertNotIn('bob', ' '.join(cmd0))
+        self.assertNotIn('TopSecret42', ' '.join(cmd0))
+        self.assertEqual(kw0['input'], b'proxy-user = "bob:TopSecret42"\n')
+
+        # 3. Redirect loop > max_redirs and curl exit 63 (oversize) fail closed without fallback
+        def fake_curl_loop(cmd, **kwargs):
+            return _cp(cmd, 0, f'302\n{pg.PROXYBRIDGE_MANIFEST_URL}\n{cmd[-1]}'.encode('utf-8'), b'')
+
+        with self.assertRaisesRegex(pg.GuardError, 'too many redirects'):
+            pg.fetch_proxybridge_manifest(proxy_endpoint=auth_ep, run=fake_curl_loop)
+
+        def fake_curl_oversize(cmd, **kwargs):
+            return _cp(cmd, 63, b'', b'Maximum file size exceeded')
+
+        dest_big = self.home / 'big.pkg'
+        with self.assertRaisesRegex(pg.GuardError, 'exceeds maximum allowed size'):
+            pg._download_pkg(pkg_url2, dest_big, proxy_endpoint=auth_ep, run=fake_curl_oversize)
+        self.assertFalse(dest_big.exists())
+
+        # 4. Error messages sanitize any leaked proxy credentials in curl stderr
+        def fake_curl_leak_err(cmd, **kwargs):
+            return _cp(cmd, 7, b'', b'Failed to connect to http://bob:TopSecret42@127.0.0.1:12000')
+
+        with patch('guard.core.download_file_verified', side_effect=pg.download_file_with_fallback.__globals__['_DownloadTransportError']('urllib also failed')):
+            with self.assertRaises(pg.GuardError) as ctx:
+                pg.fetch_proxybridge_manifest(proxy_endpoint=auth_ep, run=fake_curl_leak_err)
+        self.assertNotIn('TopSecret42', str(ctx.exception))
+        self.assertNotIn('bob', str(ctx.exception))
+
+    def test_macos_installer_proxy_discoverer_respects_vpn_direct_proxy_and_none(self):
+        listening = pd.parse_proxy_spec('http://127.0.0.1:7890')
+        verified = pd.parse_proxy_spec('socks5://127.0.0.1:7891')
+
+        def discover(result):
+            return patch.object(pg, 'discover_proxy', return_value=result)
+
+        common = (
+            patch.object(pg, 'load_custom_proxy_file', return_value=[listening]),
+            patch.object(pg, 'read_scutil_proxy', return_value=''),
+            patch.object(pg, 'is_tcp_port_open', return_value=True),
+        )
+        for p in common:
+            p.start()
+        try:
+            # Global TUN/NIC VPN with working direct outbound: download directly (urllib first)
+            with discover((None, 'vpn_direct')):
+                self.assertIsNone(pg._default_macos_installer_proxy_discoverer(home=self.home))
+            # Live-verified proxy wins
+            with discover((verified, 'proxy')):
+                self.assertIs(pg._default_macos_installer_proxy_discoverer(home=self.home), verified)
+            # Probes all failed (e.g. generate_204 filtered): fall back to a listening loopback port
+            with discover((None, 'none')):
+                self.assertIs(pg._default_macos_installer_proxy_discoverer(home=self.home), listening)
+            # Discovery crash is treated like 'none', never propagated
+            with patch.object(pg, 'discover_proxy', side_effect=RuntimeError('boom')):
+                self.assertIs(pg._default_macos_installer_proxy_discoverer(home=self.home), listening)
+        finally:
+            for p in common:
+                p.stop()
+
+        with discover((None, 'none')), \
+                patch.object(pg, 'load_custom_proxy_file', return_value=[listening]), \
+                patch.object(pg, 'read_scutil_proxy', return_value=''), \
+                patch.object(pg, 'is_tcp_port_open', return_value=False):
+            self.assertIsNone(pg._default_macos_installer_proxy_discoverer(home=self.home))
+
+    def test_ensure_proxybridge_installed_threads_discovered_proxy_into_downloads(self):
+        ep = pd.parse_proxy_spec('socks5://127.0.0.1:7891')
+        seen = {}
+
+        def fake_manifest(**kwargs):
+            seen['manifest'] = kwargs.get('proxy_endpoint')
+            return ('https://github.com/InterceptSuite/ProxyBridge/releases/download/v1/ProxyBridge.pkg', '1')
+
+        def fake_download(pkg_url, pkg_path, **kwargs):
+            seen['pkg'] = kwargs.get('proxy_endpoint')
+
+        def run_case(discoverer, opener=None):
+            seen.clear()
+            with patch.object(pg, 'verify_app_signature', side_effect=[(False, 'missing'), (True, 'ok')]), \
+                    patch.object(pg, 'fetch_proxybridge_manifest', side_effect=fake_manifest), \
+                    patch.object(pg, '_download_pkg', side_effect=fake_download), \
+                    patch.object(pg, 'verify_pkg_signature'), \
+                    patch.object(pg, '_install_pkg'), \
+                    patch.object(pg, 'check_extension_status', return_value='enabled'):
+                result = pg.ensure_proxybridge_installed(
+                    proxy_discoverer=discoverer,
+                    opener=opener,
+                    run=lambda *a, **k: _cp(a[0] if a else [], 0, '', ''),
+                )
+            self.assertTrue(result['installed_now'])
+            return dict(seen)
+
+        got = run_case(lambda run: ep)
+        self.assertIs(got['manifest'], ep)
+        self.assertIs(got['pkg'], ep)
+
+        def exploding(run):
+            raise RuntimeError('discovery failed')
+
+        got = run_case(exploding)
+        self.assertIsNone(got['manifest'])
+        self.assertIsNone(got['pkg'])
+
+        called = []
+        got = run_case(lambda run: called.append(1) or ep, opener=object())
+        self.assertEqual(called, [])
+        self.assertIsNone(got['manifest'])
+
+    def test_curl_transport_uses_stall_detection_and_generous_pkg_ceiling(self):
+        pkg_url = 'https://github.com/InterceptSuite/ProxyBridge/releases/download/v1/ProxyBridge.pkg'
+        cmds = []
+
+        def fake_curl(cmd, **kwargs):
+            cmds.append((cmd, kwargs))
+            Path(cmd[cmd.index('-o') + 1]).write_bytes(b'pkg')
+            return _cp(cmd, 0, f'200\n\n{cmd[-1]}'.encode('utf-8'), b'')
+
+        ep = pd.parse_proxy_spec('socks5://127.0.0.1:7891')
+        pg._download_pkg(pkg_url, self.home / 'p.pkg', proxy_endpoint=ep, run=fake_curl)
+        cmd, kwargs = cmds[-1]
+        self.assertEqual(cmd[cmd.index('--max-time') + 1], str(int(pg.PKG_DOWNLOAD_MAX_SECONDS)))
+        self.assertEqual(cmd[cmd.index('--speed-limit') + 1], '1024')
+        self.assertEqual(cmd[cmd.index('--speed-time') + 1], '30')
+        self.assertGreater(kwargs['timeout'], pg.PKG_DOWNLOAD_MAX_SECONDS)
+
+        # Small metadata fetches keep the short ceiling
+        manifest = json.dumps({'macos': {'version': '1', 'download': pkg_url}}).encode('utf-8')
+
+        def fake_manifest_curl(cmd, **kwargs):
+            cmds.append((cmd, kwargs))
+            Path(cmd[cmd.index('-o') + 1]).write_bytes(manifest)
+            return _cp(cmd, 0, f'200\n\n{cmd[-1]}'.encode('utf-8'), b'')
+
+        pg.fetch_proxybridge_manifest(proxy_endpoint=ep, run=fake_manifest_curl)
+        cmd, _ = cmds[-1]
+        self.assertEqual(cmd[cmd.index('--max-time') + 1], '15')
+        self.assertEqual(cmd[cmd.index('--speed-time') + 1], '15')
+
+        # No proxy discovered (e.g. TUN direct) + urllib TLS failure -> curl fallback keeps the pkg ceiling
+        transport_error = pg.download_file_with_fallback.__globals__['_DownloadTransportError']
+        with patch('guard.core.download_file_verified', side_effect=transport_error('TLS handshake timed out')):
+            pg._download_pkg(pkg_url, self.home / 'direct.pkg', run=fake_curl)
+        cmd, kwargs = cmds[-1]
+        self.assertNotIn('--proxy', cmd)
+        self.assertEqual(cmd[cmd.index('--max-time') + 1], str(int(pg.PKG_DOWNLOAD_MAX_SECONDS)))
+        self.assertGreater(kwargs['timeout'], pg.PKG_DOWNLOAD_MAX_SECONDS)
+
+    def test_urllib_transport_is_atomic_and_classifies_stream_errors(self):
+        from guard import core as gc
+
+        class _Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.close()
+
+        class _Resetting(_Resp):
+            def read(self, n=-1):
+                raise ConnectionResetError('connection reset by peer')
+
+        class _Opener:
+            def __init__(self, resp):
+                self.resp = resp
+
+            def open(self, req, timeout=None):
+                return self.resp
+
+        url = 'https://github.com/InterceptSuite/ProxyBridge/releases/download/v1/ProxyBridge.pkg'
+        work = self.home / 'dl'
+        work.mkdir()
+        dest = work / 'ProxyBridge.pkg'
+        dest.write_bytes(b'previous-good-copy')
+
+        # Mid-stream reset: transient error, previous file untouched, no partial file left
+        with self.assertRaises(gc._DownloadTransportError):
+            gc.download_file_verified(url, dest, opener=_Opener(_Resetting(b'')))
+        self.assertEqual(dest.read_bytes(), b'previous-good-copy')
+        self.assertEqual(sorted(p.name for p in work.iterdir()), ['ProxyBridge.pkg'])
+
+        # Oversize: security error (not transient), previous file untouched, no partial file left
+        with self.assertRaises(gc.GuardError) as ctx:
+            gc.download_file_verified(url, dest, max_bytes=4, opener=_Opener(_Resp(b'x' * 64)))
+        self.assertNotIsInstance(ctx.exception, gc._DownloadTransportError)
+        self.assertEqual(dest.read_bytes(), b'previous-good-copy')
+        self.assertEqual(sorted(p.name for p in work.iterdir()), ['ProxyBridge.pkg'])
+
+        # SHA mismatch: security error, previous file untouched
+        with self.assertRaises(gc.GuardError) as ctx:
+            gc.download_file_verified(url, dest, expected_sha256='0' * 64, opener=_Opener(_Resp(b'new')))
+        self.assertNotIsInstance(ctx.exception, gc._DownloadTransportError)
+        self.assertEqual(dest.read_bytes(), b'previous-good-copy')
+
+        # Success replaces atomically
+        digest = gc.download_file_verified(url, dest, opener=_Opener(_Resp(b'fresh')))
+        self.assertEqual(dest.read_bytes(), b'fresh')
+        self.assertEqual(len(digest), 64)
+        self.assertEqual(sorted(p.name for p in work.iterdir()), ['ProxyBridge.pkg'])
 
     def test_launchagent_plist_and_uninstall_preserve_custom_proxy_unless_requested(self):
         plist_bytes = pg.build_launchagent_plist(self.home)

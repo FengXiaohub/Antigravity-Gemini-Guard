@@ -34,6 +34,7 @@ LEGACY_LAUNCHER = 'Antigravity 代理启动.app'
 REQUIRED_BASE_FILES = (
     'common/helper_state.py',
     'common/proxy_discovery.py',
+    'guard/core.py',
     'guard/proxy_guard.py',
 )
 
@@ -207,6 +208,7 @@ class Installer:
             'common/helper_state.py',
             'common/proxy_discovery.py',
             'guard/__init__.py',
+            'guard/core.py',
             'guard/proxy_guard.py',
         ):
             src = self.source / rel

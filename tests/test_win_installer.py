@@ -136,14 +136,23 @@ class WindowsInstallerTests(unittest.TestCase):
         ep = pd.parse_proxy_spec('socks5://u1:SecretToken99@127.0.0.1:10808')
         recorded = []
 
-        def fake_curl_ok(cmd, **kwargs):
+        def fake_curl_hop_ok(cmd, **kwargs):
             recorded.append((cmd, kwargs))
             out_idx = cmd.index('-o') + 1
+            url_arg = cmd[-1]
+            if url_arg == wi.PROXYBRIDGE_WIN_URL:
+                return _cp(
+                    cmd,
+                    0,
+                    b'302\nhttps://release-assets.githubusercontent.com/ProxyBridge-Setup-4.3.0.exe\n'
+                    + url_arg.encode('utf-8'),
+                    b'',
+                )
             Path(cmd[out_idx]).write_bytes(payload)
             return _cp(
                 cmd,
                 0,
-                b'https://release-assets.githubusercontent.com/ProxyBridge-Setup-4.3.0.exe',
+                b'200\n\nhttps://release-assets.githubusercontent.com/ProxyBridge-Setup-4.3.0.exe',
                 b'',
             )
 
@@ -152,26 +161,39 @@ class WindowsInstallerTests(unittest.TestCase):
             dest,
             expected_sha256=expected,
             proxy_endpoint=ep,
-            run=fake_curl_ok,
+            run=fake_curl_hop_ok,
             curl_path=r'C:\Windows\System32\curl.exe',
         )
         self.assertEqual(got, expected)
         self.assertEqual(dest.read_bytes(), payload)
+        self.assertEqual(len(recorded), 2)
         cmd, kwargs = recorded[0]
         joined = ' '.join(cmd)
+        self.assertEqual(cmd[1], '-q')
+        self.assertIn('--http1.1', cmd)
+        self.assertNotIn('-L', cmd)
+        self.assertNotIn('-fsSL', cmd)
         self.assertIn('socks5h://127.0.0.1:10808', cmd)
         self.assertIn('--proto-redir', cmd)
+        self.assertEqual(cmd[cmd.index('--max-time') + 1], '900')
+        self.assertEqual(cmd[cmd.index('--speed-limit') + 1], '1024')
+        self.assertEqual(cmd[cmd.index('--speed-time') + 1], '30')
         self.assertNotIn('u1', joined)
         self.assertNotIn('SecretToken99', joined)
         self.assertEqual(kwargs['input'], b'proxy-user = "u1:SecretToken99"\n')
 
-        # Redirect to untrusted host must be rejected and cleaned up
+        # Intermediate 302 redirect to untrusted host must be blocked BEFORE any second request
         dest_evil = self.base / 'evil.exe'
+        evil_calls = []
 
         def fake_curl_evil_redirect(cmd, **kwargs):
-            out_idx = cmd.index('-o') + 1
-            Path(cmd[out_idx]).write_bytes(payload)
-            return _cp(cmd, 0, b'https://evil.example.com/ProxyBridge-Setup-4.3.0.exe', b'')
+            evil_calls.append(cmd[-1])
+            return _cp(
+                cmd,
+                0,
+                b'302\nhttps://evil.example.com/ProxyBridge-Setup-4.3.0.exe\n' + cmd[-1].encode('utf-8'),
+                b'',
+            )
 
         with self.assertRaisesRegex(gc.GuardError, 'untrusted download host'):
             wi.download_asset_with_proxy_fallback(
@@ -182,6 +204,7 @@ class WindowsInstallerTests(unittest.TestCase):
                 run=fake_curl_evil_redirect,
                 curl_path=r'C:\Windows\System32\curl.exe',
             )
+        self.assertEqual(len(evil_calls), 1)
         self.assertFalse(dest_evil.exists())
 
     def test_scheduled_task_xml_is_valid_unprivileged_and_battery_safe(self):

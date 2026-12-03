@@ -22,7 +22,6 @@ import urllib.request
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Callable, Deque, Dict, List, Optional, Sequence, Tuple
-from urllib.parse import urlsplit
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
@@ -41,10 +40,20 @@ from common.proxy_discovery import (  # noqa: E402
     is_tcp_port_open,
     load_custom_proxy_file,
     parse_proxy_spec,
+    parse_scutil_proxy,
     probe_direct,
     probe_endpoint_via_curl,
     read_scutil_proxy,
     repair_bypass_domains,
+)
+from guard.core import (  # noqa: E402
+    GuardError,
+    PROXYBRIDGE_ALLOWED_HOSTS,
+    build_https_opener as _core_build_https_opener,
+    download_file_with_fallback,
+    fetch_bytes_with_fallback,
+    sanitize_line as _core_sanitize_line,
+    validate_download_url as _core_validate_download_url,
 )
 
 LABEL = 'io.github.fengxiaohub.antigravity-proxy-guard'
@@ -55,14 +64,7 @@ PROXYBRIDGE_TEAM_ID = 'L4HJT32Z59'
 PROXYBRIDGE_EXTENSION_ID = 'com.interceptsuite.ProxyBridge.extension'
 EXTENSION_SETTINGS_URI = 'x-apple.systempreferences:com.apple.LoginItems-Settings.extension'
 
-ALLOWED_DOWNLOAD_HOSTS = frozenset(
-    (
-        'download.interceptsuite.com',
-        'github.com',
-        'objects.githubusercontent.com',
-        'release-assets.githubusercontent.com',
-    )
-)
+ALLOWED_DOWNLOAD_HOSTS = PROXYBRIDGE_ALLOWED_HOSTS
 
 DEFAULT_PROCESS_NAMES = (
     'com.google.GeminiMacOS*;'
@@ -84,10 +86,6 @@ GEMINI_APP = Path('/Applications/Gemini.app')
 ANTIGRAVITY_APP = Path('/Applications/Antigravity.app')
 GOOGLE_TEAM_ID = 'EQHXZ8M8AV'
 ANTIGRAVITY_BUNDLE_ID = 'com.google.antigravity'
-
-
-class GuardError(Exception):
-    """Raised on Proxy Guard setup or verification failure."""
 
 
 def runtime_dir_for_home(home: Path) -> Path:
@@ -621,45 +619,87 @@ def maybe_handle_localized_exit_update(
 
 def validate_download_url(url: str) -> str:
     """Verify URL uses HTTPS on an allowlisted ProxyBridge release host."""
-    parsed = urlsplit(url.strip())
-    if parsed.scheme.lower() != 'https':
-        raise GuardError(f'untrusted download scheme: {parsed.scheme}')
-    host = (parsed.hostname or '').lower()
-    if host not in ALLOWED_DOWNLOAD_HOSTS:
-        raise GuardError(f'untrusted download host: {host}')
-    return url.strip()
-
-
-class _AllowlistedRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        validate_download_url(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+    return _core_validate_download_url(url, allowed_hosts=ALLOWED_DOWNLOAD_HOSTS)
 
 
 def _build_https_opener() -> urllib.request.OpenerDirector:
-    return urllib.request.build_opener(_AllowlistedRedirectHandler())
+    return _core_build_https_opener(allowed_hosts=ALLOWED_DOWNLOAD_HOSTS)
+
+
+def _default_macos_installer_proxy_discoverer(
+    home: Optional[Path] = None,
+    run: Callable = subprocess.run,
+) -> Optional[ProxyEndpoint]:
+    """
+    Discover an active local loopback proxy on macOS for downloading ProxyBridge.
+
+    Prefers live-verified Tier 1/2/3 proxies via `discover_proxy`. If `discover_proxy` returns
+    `none` (e.g., `generate_204` filtered by a rule while GitHub is reachable via system proxy),
+    falls back to the first listening loopback endpoint from `proxy.txt` or `scutil --proxy`.
+    """
+    resolved_home = Path.home() if home is None else Path(home)
+    custom: List[ProxyEndpoint] = []
+    try:
+        custom = load_custom_proxy_file(custom_proxy_file(resolved_home))
+    except (OSError, ValueError):
+        custom = []
+
+    try:
+        ep, mode = discover_proxy(custom=custom, run=run)
+    except Exception:
+        ep, mode = None, 'none'
+    if mode == 'proxy' and ep is not None:
+        return ep
+    if mode == 'vpn_direct':
+        # Global TUN/NIC VPN owns the default route and direct outbound works:
+        # prefer urllib direct download instead of routing through a local proxy port.
+        return None
+
+    fallback_candidates: List[ProxyEndpoint] = list(custom)
+    try:
+        fallback_candidates.extend(parse_scutil_proxy(read_scutil_proxy(run=run)))
+    except Exception:
+        pass
+    for candidate in fallback_candidates:
+        if is_tcp_port_open(candidate.host, candidate.port, timeout=0.5):
+            return candidate
+    return None
 
 
 def fetch_proxybridge_manifest(
     manifest_url: str = PROXYBRIDGE_MANIFEST_URL,
     opener: Optional[Any] = None,
     timeout: float = 15.0,
+    proxy_endpoint: Optional[ProxyEndpoint] = None,
+    run: Callable = subprocess.run,
+    curl_path: Optional[str] = '/usr/bin/curl',
 ) -> Tuple[str, Optional[str]]:
     """Fetch official ProxyBridge manifest and return validated `(macos_pkg_url, version)`."""
-    validate_download_url(manifest_url)
-    active_opener = _build_https_opener() if opener is None else opener
-    req = urllib.request.Request(
-        manifest_url,
-        headers={'User-Agent': 'antigravity-proxy-guard/1.0'},
-    )
+    checked_url = validate_download_url(manifest_url)
     try:
-        resp = active_opener.open(req, timeout=timeout)
-    except (urllib.error.URLError, OSError) as exc:
-        raise GuardError(f'failed to fetch ProxyBridge manifest: {exc}') from exc
-    with resp:
-        data = json.loads(resp.read(256 * 1024).decode('utf-8'))
+        raw_bytes = fetch_bytes_with_fallback(
+            checked_url,
+            max_bytes=256 * 1024,
+            allowed_hosts=ALLOWED_DOWNLOAD_HOSTS,
+            proxy_endpoint=proxy_endpoint,
+            opener=opener,
+            run=run,
+            curl_path=curl_path,
+            timeout=timeout,
+            user_agent='antigravity-proxy-guard/2.1',
+        )
+    except GuardError as exc:
+        msg = _core_sanitize_line(str(exc))
+        if msg.startswith('untrusted download') or msg.startswith('too many redirects'):
+            raise
+        raise GuardError(f'failed to fetch ProxyBridge manifest: {msg}') from exc
 
-    macos_info = data.get('macos')
+    try:
+        data = json.loads(raw_bytes.decode('utf-8'))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise GuardError(f'failed to parse ProxyBridge manifest JSON: {exc}') from exc
+
+    macos_info = data.get('macos') if isinstance(data, dict) else None
     if not isinstance(macos_info, dict) or not macos_info.get('download'):
         raise GuardError('ProxyBridge manifest missing macos download URL')
     pkg_url = validate_download_url(str(macos_info['download']))
@@ -705,6 +745,9 @@ def verify_pkg_signature(
 
 
 MAX_PKG_BYTES = 200 * 1024 * 1024
+# Hard ceiling for one curl request of the installer package; slow-but-progressing proxies
+# must not be cut off by the short per-operation *timeout* (stalls are detected separately).
+PKG_DOWNLOAD_MAX_SECONDS = 900.0
 
 
 def _download_pkg(
@@ -712,28 +755,37 @@ def _download_pkg(
     dest_path: Path,
     opener: Optional[Any] = None,
     timeout: float = 60.0,
+    proxy_endpoint: Optional[ProxyEndpoint] = None,
+    run: Callable = subprocess.run,
+    curl_path: Optional[str] = '/usr/bin/curl',
+    max_total_time: float = PKG_DOWNLOAD_MAX_SECONDS,
 ) -> None:
-    validate_download_url(pkg_url)
-    active_opener = _build_https_opener() if opener is None else opener
-    req = urllib.request.Request(
-        pkg_url,
-        headers={'User-Agent': 'antigravity-proxy-guard/1.0'},
-    )
+    checked_url = validate_download_url(pkg_url)
     try:
-        resp = active_opener.open(req, timeout=timeout)
-    except (urllib.error.URLError, OSError) as exc:
-        raise GuardError(f'failed to download ProxyBridge package: {exc}') from exc
-
-    total = 0
-    with resp, dest_path.open('wb') as out:
-        while True:
-            chunk = resp.read(65536)
-            if not chunk:
-                break
-            total += len(chunk)
-            if total > MAX_PKG_BYTES:
-                raise GuardError('ProxyBridge installer exceeds maximum allowed download size')
-            out.write(chunk)
+        download_file_with_fallback(
+            checked_url,
+            dest_path,
+            expected_sha256=None,
+            max_bytes=MAX_PKG_BYTES,
+            allowed_hosts=ALLOWED_DOWNLOAD_HOSTS,
+            proxy_endpoint=proxy_endpoint,
+            opener=opener,
+            run=run,
+            curl_path=curl_path,
+            timeout=timeout,
+            user_agent='antigravity-proxy-guard/2.1',
+            max_total_time=max_total_time,
+        )
+    except GuardError as exc:
+        msg = _core_sanitize_line(str(exc))
+        if (
+            msg.startswith('untrusted download')
+            or msg.startswith('too many redirects')
+            or 'exceeds maximum allowed size' in msg
+            or msg.startswith('拒绝下载到')
+        ):
+            raise
+        raise GuardError(f'failed to download ProxyBridge package: {msg}') from exc
 
 
 def _install_pkg(
@@ -774,6 +826,8 @@ def ensure_proxybridge_installed(
     allow_download: bool = True,
     allow_admin_prompt: bool = True,
     open_settings_if_pending: bool = False,
+    proxy_discoverer: Optional[Callable[..., Optional[ProxyEndpoint]]] = None,
+    curl_path: Optional[str] = '/usr/bin/curl',
 ) -> Dict[str, Any]:
     """Ensure verified ProxyBridge.app exists and report system extension status."""
     ok, sig_reason = verify_app_signature(app_path=app_path, run=run)
@@ -782,10 +836,33 @@ def ensure_proxybridge_installed(
     if not ok:
         if not allow_download:
             raise GuardError(f'ProxyBridge.app not ready ({sig_reason})')
-        pkg_url, version = fetch_proxybridge_manifest(opener=opener)
+        proxy_ep: Optional[ProxyEndpoint] = None
+        if opener is None:
+            discoverer = (
+                _default_macos_installer_proxy_discoverer
+                if proxy_discoverer is None
+                else proxy_discoverer
+            )
+            try:
+                proxy_ep = discoverer(run=run)
+            except Exception:
+                proxy_ep = None
+        pkg_url, version = fetch_proxybridge_manifest(
+            opener=opener,
+            proxy_endpoint=proxy_ep,
+            run=run,
+            curl_path=curl_path,
+        )
         with tempfile.TemporaryDirectory(prefix='proxybridge-pkg-') as tmpdir:
             pkg_path = Path(tmpdir) / 'ProxyBridge-Installer.pkg'
-            _download_pkg(pkg_url, pkg_path, opener=opener)
+            _download_pkg(
+                pkg_url,
+                pkg_path,
+                opener=opener,
+                proxy_endpoint=proxy_ep,
+                run=run,
+                curl_path=curl_path,
+            )
             verify_pkg_signature(pkg_path, run=run)
             _install_pkg(pkg_path, run=run, allow_admin_prompt=allow_admin_prompt)
         installed_now = True
