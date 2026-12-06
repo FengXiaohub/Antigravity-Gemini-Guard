@@ -4,7 +4,7 @@ Key guarantees:
   - Rejects Windows ARM64 early (upstream WinDivert64.sys only supports Windows x64).
   - Refuses symlinks and NTFS directory junctions / reparse points across all state and target paths.
   - Never modifies official Gemini / Antigravity / Antigravity IDE files or signatures.
-  - Verifies official ProxyBridge-Setup-4.3.0.exe AND installed ProxyBridgeSvc.exe / ProxyBridgeCore.dll
+  - Verifies official ProxyBridge-Setup-4.4.0.exe AND installed ProxyBridgeSvc.exe / ProxyBridgeCore.dll
     with SHA-256 and Authenticode signer check (`CN=Sourav Kalal`, `O=Sourav Kalal`).
   - Supports downloading ProxyBridge through active local HTTP/SOCKS5/Tier-3 proxies via System32 curl.exe
     with strict HTTPS host allowlist and SHA-256 verification.
@@ -84,12 +84,12 @@ except ImportError:
     winreg = None
 
 
-PROXYBRIDGE_WIN_VERSION = '4.3.0'
+PROXYBRIDGE_WIN_VERSION = '4.4.0'
 PROXYBRIDGE_WIN_URL = (
     'https://github.com/InterceptSuite/ProxyBridge/releases/download/'
-    'v4.3.0_Windows/ProxyBridge-Setup-4.3.0.exe'
+    'v4.4.0_Windows/ProxyBridge-Setup-4.4.0.exe'
 )
-PROXYBRIDGE_WIN_SHA256 = '64992b813e4b406466540f7cc01332ef90ffe3b234719694347175fd85a3f1f9'
+PROXYBRIDGE_WIN_SHA256 = '9215b580de4e98e8d28c88273137aa642cda05a23eab5ff9fa7c3cf500d24a5a'
 
 EMBEDDED_PYTHON_VERSION = '3.12.10'
 EMBEDDED_PYTHON_URL = (
@@ -572,7 +572,7 @@ def ensure_proxybridge_windows_installed(
     opener: Optional[Any] = None,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> Dict[str, Any]:
-    """Ensure Authenticode-verified ProxyBridge v4.3.0 + ProxyBridgeSvc are installed and running."""
+    """Ensure Authenticode-verified ProxyBridge v4.4.0 + ProxyBridgeSvc are installed and running."""
     target_dir = default_proxybridge_dir() if install_dir is None else Path(install_dir)
     sig_check_fn: Callable[[Path], Tuple[bool, str]] = (
         (lambda d: verify_installed_proxybridge_signatures(d, run=run))

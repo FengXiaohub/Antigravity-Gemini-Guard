@@ -72,7 +72,7 @@ class WindowsInstallerTests(unittest.TestCase):
             wi.check_windows_architecture(env={'PROCESSOR_ARCHITECTURE': 'x86'})
 
     def test_authenticode_signature_validation(self):
-        fake_exe = self.base / 'ProxyBridge-Setup-4.3.0.exe'
+        fake_exe = self.base / 'ProxyBridge-Setup-4.4.0.exe'
         fake_exe.write_bytes(b'MZfake')
 
         ok_json = json.dumps(
@@ -133,7 +133,7 @@ class WindowsInstallerTests(unittest.TestCase):
     def test_download_asset_with_proxy_fallback_supports_socks5_auth_and_blocks_evil_redirect(self):
         payload = b'proxy-fetched-proxybridge-setup'
         expected = hashlib.sha256(payload).hexdigest()
-        dest = self.base / 'ProxyBridge-Setup-4.3.0.exe'
+        dest = self.base / 'ProxyBridge-Setup-4.4.0.exe'
         ep = pd.parse_proxy_spec('socks5://u1:SecretToken99@127.0.0.1:10808')
         recorded = []
 
@@ -145,7 +145,7 @@ class WindowsInstallerTests(unittest.TestCase):
                 return _cp(
                     cmd,
                     0,
-                    b'302\nhttps://release-assets.githubusercontent.com/ProxyBridge-Setup-4.3.0.exe\n'
+                    b'302\nhttps://release-assets.githubusercontent.com/ProxyBridge-Setup-4.4.0.exe\n'
                     + url_arg.encode('utf-8'),
                     b'',
                 )
@@ -153,7 +153,7 @@ class WindowsInstallerTests(unittest.TestCase):
             return _cp(
                 cmd,
                 0,
-                b'200\n\nhttps://release-assets.githubusercontent.com/ProxyBridge-Setup-4.3.0.exe',
+                b'200\n\nhttps://release-assets.githubusercontent.com/ProxyBridge-Setup-4.4.0.exe',
                 b'',
             )
 
@@ -192,7 +192,7 @@ class WindowsInstallerTests(unittest.TestCase):
             return _cp(
                 cmd,
                 0,
-                b'302\nhttps://evil.example.com/ProxyBridge-Setup-4.3.0.exe\n' + cmd[-1].encode('utf-8'),
+                b'302\nhttps://evil.example.com/ProxyBridge-Setup-4.4.0.exe\n' + cmd[-1].encode('utf-8'),
                 b'',
             )
 
@@ -272,7 +272,7 @@ class WindowsInstallerTests(unittest.TestCase):
             source=src,
             proxybridge_dir=self.pb_dir,
             activate_system=True,
-            ensure_proxybridge=lambda **kw: {'installed_now': True, 'version': '4.3.0', 'service_status': 'running'},
+            ensure_proxybridge=lambda **kw: {'installed_now': True, 'version': '4.4.0', 'service_status': 'running'},
             repair_bypass=lambda: {'repaired': True, 'entry_count': 5, 'had_pac': False, 'error': None},
             detect_apps=lambda: {'gemini': True, 'antigravity': True, 'antigravity_ide': False, 'antigravity_cli': False},
             arch_checker=lambda: 'amd64',
@@ -487,7 +487,7 @@ class WindowsInstallerTests(unittest.TestCase):
             self.assertIn(b'chcp 65001', bat_bytes)
 
     def test_ensure_proxybridge_downloads_verifies_and_rejects_unsigned_preexisting_dir(self):
-        payload = b'MZ-official-proxybridge-4.3.0'
+        payload = b'MZ-official-proxybridge-4.4.0'
         expected_sha = hashlib.sha256(payload).hexdigest()
         pb_dir = self.base / 'PBInstalled'
         pb_dir.mkdir(parents=True, exist_ok=True)
@@ -524,7 +524,7 @@ class WindowsInstallerTests(unittest.TestCase):
                 return _cp(cmd, 0, json.dumps(items))
             if '-Verb RunAs' in joined:
                 for fname in ('ProxyBridgeSvc.exe', 'ProxyBridgeCore.dll', 'WinDivert.dll', 'WinDivert64.sys'):
-                    (pb_dir / fname).write_bytes(b'signed-official-4.3.0')
+                    (pb_dir / fname).write_bytes(b'signed-official-4.4.0')
                 return _cp(cmd, 0, '', '')
             return _cp(cmd, 0, '', '')
 
@@ -666,7 +666,7 @@ class WindowsInstallerTests(unittest.TestCase):
             source=src,
             proxybridge_dir=self.pb_dir,
             activate_system=True,
-            ensure_proxybridge=lambda **_kw: {'installed_now': False, 'version': '4.3.0', 'service_status': 'running'},
+            ensure_proxybridge=lambda **_kw: {'installed_now': False, 'version': '4.4.0', 'service_status': 'running'},
             repair_bypass=lambda: {'repaired': False, 'entry_count': 5, 'had_pac': False, 'error': None},
             detect_apps=lambda: {'gemini': True, 'antigravity': False, 'antigravity_ide': False, 'antigravity_cli': False},
             arch_checker=lambda: 'amd64',
@@ -712,7 +712,7 @@ class WindowsInstallerTests(unittest.TestCase):
 
         spaced_dir = self.base / 'User With Spaces' / "O'Brien"
         spaced_dir.mkdir(parents=True)
-        setup_exe = spaced_dir / 'ProxyBridge-Setup-4.3.0.exe'
+        setup_exe = spaced_dir / 'ProxyBridge-Setup-4.4.0.exe'
         setup_exe.write_bytes(b'MZ-fake')
 
         captured = []

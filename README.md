@@ -106,7 +106,7 @@
 - **架构限制**：因上游 `ProxyBridge` 所依赖的 `WinDivert64.sys` 签名内核驱动目前**不支持 Windows ARM64**（如高通骁龙 Copilot+ PC），安装器在 ARM64 设备上会主动拦截并提示。
 - **覆盖官方客户端**：官方 `Gemini`（`Gemini.exe` / `GeminiAppLauncher.exe`）、`Antigravity`（`Antigravity.exe`）、`Antigravity IDE`（`Antigravity IDE.exe`）、`Antigravity CLI`（`agy.exe`）及其后台进程 `language_server*.exe`、`agy-desktop-*.exe`、`*_mcp_server.exe`；并可通过 `%LOCALAPPDATA%\AntigravityGeminiGuard\extra-processes.txt` 自行追加进程名或路径规则。
 - **核心架构（免管理员常驻、运行期凭据纯内存管道）**：
-  - 首次安装仅需**一次 UAC 管理员确认**，提权后在仅管理员可写的目录内二次复核 SHA-256 与 Authenticode 签名（精确校验 `CN=Sourav Kalal` / `O=Sourav Kalal`）再静默安装官方 `ProxyBridge v4.3.0` 与 `ProxyBridgeSvc` 系统服务，同时自动清理桌面 `ProxyBridge.lnk`（保留开始菜单入口）。
+  - 首次安装仅需**一次 UAC 管理员确认**，提权后在仅管理员可写的目录内二次复核 SHA-256 与 Authenticode 签名（精确校验 `CN=Sourav Kalal` / `O=Sourav Kalal`）再静默安装官方 `ProxyBridge v4.4.0` 与 `ProxyBridgeSvc` 系统服务，同时自动清理桌面 `ProxyBridge.lnk`（保留开始菜单入口）。
   - 日常守护通过 **当前用户普通权限（`LeastPrivilege`）计划任务** 经内置 PSF 签名 `pythonw.exe` 静默运行（无黑框、开机永不弹 UAC、笔记本拔电不停），直接经 `ProxyBridgeSvc` 命名管道 IPC（协议 v6，强校验服务端 PID 防管道劫持）纯内存下发代理与规则，**运行期从不将代理账号密码写入任何磁盘临时文件或进程命令行**（仅当用户主动通过 `proxy.txt` / `set-proxy` 指定自定义代理时保存在当前用户私有目录，带账密建议用 `--stdin` 管道传入）；守护意外退出时服务自动清空规则不残留断网。
   - 自动读取注册表 `HKCU\...\Internet Settings`（支持单地址及 `http=...;https=...;socks=...` 分协议格式），仅在系统代理/PAC 启用且未设置 `<-loopback>` 时规范化 `ProxyOverride`（自动备份原值，卸载时若未被外部修改则自动还原），保留企业内网规则并补齐 `localhost;127.*;127.0.0.1;[::1];<local>`；遇到 `Wintun` / `WireGuard` / `TAP` / `Clash TUN` 等全局 VPN 默认路由且直连可达时自动礼让；打开 `ProxyBridge.exe` GUI 时自动断开礼让，关闭后自动接管。
 
