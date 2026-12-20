@@ -264,6 +264,43 @@ class WindowsGuardSupervisorTests(unittest.TestCase):
         self.assertEqual(sup.step(), 'no_proxy')
         self.assertFalse(bridge.is_running())
 
+    def test_single_slow_http_probe_on_mixed_port_does_not_flap_to_socks(self):
+        state = {'http_ok': True}
+        bridge = _FakeBridgeClient()
+
+        def fake_run(cmd, **kw):
+            proxy = cmd[cmd.index('--proxy') + 1] if '--proxy' in cmd else ''
+            ok = proxy.startswith('socks5h://') or (proxy.startswith('http://') and state['http_ok'])
+            return _cp(cmd, 0, b'204', b'') if ok else _cp(cmd, 28, b'000', b'')
+
+        sup = wg.WindowsProxyGuardSupervisor(
+            state_dir=self.root,
+            bridge=bridge,
+            proxybridge_dir=self.pb_dir,
+            reg_reader=lambda: {'ProxyEnable': 1, 'ProxyServer': '127.0.0.1:7897', 'ProxyOverride': 'localhost;127.*;127.0.0.1;[::1];<local>'},
+            reg_writer=lambda v: None,
+            notify_wininet=lambda: True,
+            route_inspector=lambda: None,
+            service_querier=lambda: ('running', 100),
+            process_lister=lambda: [],
+            signature_verifier=lambda _d: (True, 'ok'),
+            run=fake_run,
+            port_checker=lambda h, p: p == 7897,
+            health_interval=0.0,
+            fast_interval=0.0,
+            logger=_null_logger(),
+        )
+        self.assertEqual(sup.step(), 'active')
+        self.assertEqual(len(bridge.starts), 1)
+        # One slow HTTP probe -> grace, no switch to SOCKS5
+        state['http_ok'] = False
+        self.assertEqual(sup.step(), 'active')
+        # HTTP recovers -> stays on the same endpoint without extra restarts
+        state['http_ok'] = True
+        for _ in range(3):
+            self.assertEqual(sup.step(), 'active')
+        self.assertEqual(len(bridge.starts), 1)
+
     def test_service_busy_yields_without_error_state(self):
         bridge = _FakeBridgeClient(fail_error=ipc.ProxyBridgeIPCError('service_busy', 'busy'))
         sup = wg.WindowsProxyGuardSupervisor(

@@ -1282,6 +1282,24 @@ class ProxyGuardSupervisor:
                 current = None
             elif config_changed or need_health:
                 self._last_health_check = now
+                if not config_changed:
+                    # Sticky health check: keep the endpoint already in use while it still works.
+                    # Mixed-port proxies (HTTP + SOCKS5 on one port) otherwise flap between schemes
+                    # whenever a single HTTP probe is slow, restarting ProxyBridge each time.
+                    if probe_endpoint_via_curl(current, run=self.run):
+                        self._consecutive_health_failures = 0
+                        self._write_status('active', current)
+                        return 'active'
+                    self._consecutive_health_failures += 1
+                    if self._consecutive_health_failures < 2:
+                        self.logger.warning(
+                            'Transient proxy health miss for %s (%d/2); rechecking next tick',
+                            current.redacted(),
+                            self._consecutive_health_failures,
+                        )
+                        self._last_health_check = now - self.health_interval + self.fast_interval
+                        self._write_status('active', current)
+                        return 'active'
                 custom = self._read_custom()
                 discovered, mode = discover_proxy(
                     custom=custom,
@@ -1810,7 +1828,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if info.get('tun_interface'):
             print(f'检测到活跃 TUN/VPN 默认路由网卡: {info["tun_interface"]}')
         if info['apps_present'].get('gemini'):
-            print('提示: 若 Gemini.app (1.150.3.1601) 内置 Antigravity(CodeMode) 仍出现纯黑灰屏，属官方客户端与内置 agy CSRF 协议不匹配所致，请直接使用原装 /Applications/Antigravity.app。')
+            print('提示: 早期 Gemini.app（如 1.150.3.1601）内置 Antigravity(CodeMode) 曾出现纯黑灰屏（官方客户端与内置 agy 的 CSRF 握手问题，与代理无关）；若当前版本仍遇到，请直接使用原装 /Applications/Antigravity.app。')
         return 0
 
     if args.command == 'repair-bypass':

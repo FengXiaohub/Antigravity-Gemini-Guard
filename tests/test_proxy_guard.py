@@ -1055,6 +1055,89 @@ class ProxyGuardTests(unittest.TestCase):
             self.assertEqual(sup.step(), 'no_proxy')
             self.assertFalse(bridge.is_running())
 
+    def test_mixed_port_single_slow_http_probe_does_not_flap_to_socks(self):
+        http_ok = [True]
+        starts = []
+
+        class _CountingBridge:
+            def __init__(self):
+                self.endpoint = None
+                self.pid = None
+                self.stderr_tail = []
+                self._running = False
+
+            def is_running(self):
+                return self._running
+
+            def start(self, endpoint, startup_grace=0.4):
+                starts.append(endpoint.scheme)
+                self.endpoint = endpoint
+                self.pid = 8888
+                self._running = True
+                return True
+
+            def stop(self, grace_seconds=6.0):
+                self._running = False
+                self.endpoint = None
+                self.pid = None
+
+        scutil = (
+            '<dictionary> {\n HTTPEnable : 1\n HTTPProxy : 127.0.0.1\n HTTPPort : 12000\n'
+            ' SOCKSEnable : 1\n SOCKSProxy : 127.0.0.1\n SOCKSPort : 12000\n}\n'
+        )
+
+        def fake_run(cmd, **kwargs):
+            if cmd[0] == '/bin/ps':
+                return _cp(cmd, 0, '101 /Applications/Other.app/Other\n', '')
+            if cmd[0] == '/usr/bin/systemextensionsctl':
+                return _cp(cmd, 0, f'*\t*\tL4HJT32Z59\t{pg.PROXYBRIDGE_EXTENSION_ID} [activated enabled]\n', '')
+            if cmd[0] == '/usr/sbin/networksetup':
+                if '-listallnetworkservices' in cmd:
+                    return _cp(cmd, 0, 'Wi-Fi\n', '')
+                return _cp(cmd, 0, '\n'.join(pd.REQUIRED_BYPASS_DOMAINS) + '\n', '')
+            if cmd[0] == '/usr/sbin/scutil':
+                return _cp(cmd, 0, scutil, '')
+            if cmd[0] == '/sbin/route':
+                return _cp(cmd, 0, 'interface: en0\n', '')
+            if cmd[0] == '/usr/bin/curl':
+                proxy = cmd[cmd.index('--proxy') + 1] if '--proxy' in cmd else ''
+                ok = proxy.startswith('socks5h://') or (proxy.startswith('http://') and http_ok[0])
+                return _cp(cmd, 0 if ok else 28, b'204' if ok else b'000', b'')
+            return _cp(cmd, 0, '', '')
+
+        bridge = _CountingBridge()
+        sup = pg.ProxyGuardSupervisor(
+            home=self.home,
+            bridge=bridge,
+            run=fake_run,
+            port_checker=lambda h, p: p == 12000,
+            fast_interval=0.1,
+            health_interval=0.0,
+            enable_localized_exit_prompt=False,
+        )
+        with patch.object(pg, 'verify_app_signature', return_value=(True, 'ok')):
+            self.assertEqual(sup.step(), 'active')
+            self.assertEqual(bridge.endpoint.scheme, 'http')
+            # One slow HTTP probe on the mixed port must NOT switch to SOCKS5
+            http_ok[0] = False
+            self.assertEqual(sup.step(), 'active')
+            self.assertEqual(bridge.endpoint.scheme, 'http')
+            # HTTP recovers -> keep HTTP, no extra ProxyBridge restarts
+            http_ok[0] = True
+            for _ in range(3):
+                sup._last_health_check = 0.0
+                self.assertEqual(sup.step(), 'active')
+            self.assertEqual(bridge.endpoint.scheme, 'http')
+            self.assertEqual(starts, ['http'])
+            # HTTP really broken twice in a row -> re-discovery may legitimately move to SOCKS5
+            http_ok[0] = False
+            sup._last_health_check = 0.0
+            self.assertEqual(sup.step(), 'active')
+            sup._last_health_check = 0.0
+            self.assertEqual(sup.step(), 'active')
+            self.assertEqual(bridge.endpoint.scheme, 'socks5')
+            self.assertEqual(starts, ['http', 'socks5'])
+
 
 if __name__ == '__main__':
     unittest.main()

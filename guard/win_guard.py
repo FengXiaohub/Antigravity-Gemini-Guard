@@ -39,6 +39,7 @@ from common.win_proxy import (  # noqa: E402
     detect_windows_tun_vpn,
     discover_windows_proxy,
     probe_direct_windows,
+    probe_endpoint_windows,
     read_windows_internet_settings,
     repair_windows_proxy_override,
     resolve_windows_powershell_path,
@@ -808,6 +809,23 @@ class WindowsProxyGuardSupervisor:
                 return self._start_bridge(current)
             elif config_changed or need_health:
                 self._last_health_check = now
+                if not config_changed:
+                    # Sticky health check: keep the endpoint already in use while it still works,
+                    # so mixed HTTP/SOCKS5 ports do not flap on a single slow probe.
+                    if probe_endpoint_windows(current, run=self.run, abort_check=self._stop_event.is_set):
+                        self._consecutive_health_failures = 0
+                        self._write_status('active', current)
+                        return 'active'
+                    self._consecutive_health_failures += 1
+                    if self._consecutive_health_failures < 2:
+                        self.logger.warning(
+                            'Transient proxy health miss for %s (%d/2); rechecking next tick',
+                            current.redacted(),
+                            self._consecutive_health_failures,
+                        )
+                        self._last_health_check = now - self.health_interval + self.fast_interval
+                        self._write_status('active', current)
+                        return 'active'
                 custom = self._read_custom()
                 discovered, mode = discover_windows_proxy(
                     custom=custom,

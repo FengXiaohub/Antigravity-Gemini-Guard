@@ -7,7 +7,7 @@ jobs:
     name: macOS regression & cross-platform unit tests
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Shell syntax
         run: |
           /bin/sh -n install.sh
@@ -25,9 +25,9 @@ jobs:
     name: Windows x64 adapter, IPC, installer & Embedded Python tests
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Setup Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Validate PowerShell bootstrap AST syntax
