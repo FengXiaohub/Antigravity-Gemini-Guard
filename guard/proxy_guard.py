@@ -267,6 +267,54 @@ def _resolve_bundle_executable_relpath(
     return f'Contents/MacOS/{default_name}'
 
 
+def _is_outer_finder_info_only(
+    app_path: Path,
+    verify_output: str,
+    run: Callable = subprocess.run,
+) -> bool:
+    """Return True only when strict codesign failed solely due to outer com.apple.FinderInfo."""
+    if 'resource fork, finder information, or similar detritus not allowed' not in verify_output.lower():
+        return False
+
+    try:
+        detail = run(
+            ['/usr/bin/codesign', '--verify', '--deep', '--strict', '-vv', str(app_path)],
+            capture_output=True,
+            text=True,
+            timeout=10.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+    detail_out = '\n'.join(
+        part for part in (getattr(detail, 'stdout', ''), getattr(detail, 'stderr', '')) if part
+    )
+    disallowed = re.findall(
+        r'^file with invalid attached data:\s*Disallowed xattr\s+(\S+)\s+found on\s+(.+?)\s*$',
+        detail_out,
+        flags=re.MULTILINE,
+    )
+    if len(disallowed) != 1:
+        return False
+    xattr_name, xattr_target = disallowed[0]
+    allowed_targets = {str(app_path), str(app_path.resolve())}
+    if xattr_name != 'com.apple.FinderInfo' or xattr_target not in allowed_targets:
+        return False
+
+    try:
+        deep_only = run(
+            ['/usr/bin/codesign', '--verify', '--deep', str(app_path)],
+            capture_output=True,
+            text=True,
+            timeout=10.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return getattr(deep_only, 'returncode', 1) == 0
+
+
 def verify_app_signature(
     app_path: Path = PROXYBRIDGE_APP,
     expected_team_id: str = PROXYBRIDGE_TEAM_ID,
@@ -294,7 +342,13 @@ def verify_app_signature(
     except (OSError, subprocess.SubprocessError) as exc:
         return False, f'verify_error:{type(exc).__name__}'
     if getattr(verify, 'returncode', 1) != 0:
-        return False, 'signature_invalid'
+        verify_out = '\n'.join(
+            part for part in (getattr(verify, 'stdout', ''), getattr(verify, 'stderr', '')) if part
+        )
+        # macOS Finder / Time Machine can attach com.apple.FinderInfo on /Applications/*.app;
+        # tolerate only that exact outer xattr when deep signature verification still passes.
+        if not _is_outer_finder_info_only(app_path, verify_out, run=run):
+            return False, 'signature_invalid'
 
     try:
         info = run(
@@ -1091,6 +1145,7 @@ class ProxyGuardSupervisor:
         self._last_custom_stamp = (0, 0)
         self._last_health_check = 0.0
         self._last_bypass_check = 0.0
+        self._last_app_verify_at = 0.0
         self._bypass_repaired_services: List[str] = []
         self._consecutive_bridge_failures = 0
         self._consecutive_health_failures = 0
@@ -1239,13 +1294,22 @@ class ProxyGuardSupervisor:
             self._write_status(state_name)
             return state_name
 
-        app_ok, sig_reason = verify_app_signature(run=self.run)
-        if not app_ok:
-            if self.bridge.is_running():
-                self.bridge.stop()
-            self._last_error = f'proxybridge:{sig_reason}'
-            self._write_status('proxybridge_missing')
-            return 'proxybridge_missing'
+        need_app_verify = (
+            not self.bridge.is_running()
+            or config_changed
+            or self._last_app_verify_at == 0.0
+            or (now - self._last_app_verify_at) >= self.health_interval
+        )
+        if need_app_verify:
+            app_ok, sig_reason = verify_app_signature(run=self.run)
+            if not app_ok:
+                self._last_app_verify_at = 0.0
+                if self.bridge.is_running():
+                    self.bridge.stop()
+                self._last_error = f'proxybridge:{sig_reason}'
+                self._write_status('proxybridge_missing')
+                return 'proxybridge_missing'
+            self._last_app_verify_at = now
 
         self._last_ext_status = check_extension_status(run=self.run)
         if self._last_ext_status != 'enabled':

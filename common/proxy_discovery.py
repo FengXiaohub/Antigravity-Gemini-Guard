@@ -569,13 +569,16 @@ def normalize_bypass_list(entries: Sequence[str]) -> List[str]:
 
 def list_network_services(run: Callable = subprocess.run) -> List[str]:
     """Return active macOS network service names from `networksetup`."""
-    completed = run(
-        ['/usr/sbin/networksetup', '-listallnetworkservices'],
-        capture_output=True,
-        text=True,
-        timeout=5.0,
-        check=False,
-    )
+    try:
+        completed = run(
+            ['/usr/sbin/networksetup', '-listallnetworkservices'],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
     if getattr(completed, 'returncode', 1) != 0:
         return []
     services: List[str] = []

@@ -1138,6 +1138,108 @@ class ProxyGuardTests(unittest.TestCase):
             self.assertEqual(bridge.endpoint.scheme, 'socks5')
             self.assertEqual(starts, ['http', 'socks5'])
 
+    def test_verify_app_signature_tolerates_only_outer_finder_info(self):
+        app = self.home / 'ProxyBridge.app'
+        (app / 'Contents/MacOS').mkdir(parents=True)
+        (app / 'Contents/MacOS/ProxyBridge').write_text('#!/bin/sh\n')
+        detritus_msg = f'{app}: resource fork, Finder information, or similar detritus not allowed\n'
+
+        def make_runner(detail_stderr, deep_rc=0, team_id=pg.PROXYBRIDGE_TEAM_ID):
+            def _run(cmd, **kwargs):
+                if '--strict' in cmd and '-vv' not in cmd:
+                    return _cp(cmd, 1, '', detritus_msg)
+                if '--strict' in cmd and '-vv' in cmd:
+                    return _cp(cmd, 1, '', detail_stderr)
+                if '--verify' in cmd:
+                    return _cp(cmd, deep_rc, '', '' if deep_rc == 0 else 'invalid signature\n')
+                return _cp(cmd, 0, '', f'TeamIdentifier={team_id}\n')
+            return _run
+
+        # 1. Outer com.apple.FinderInfo + valid deep signature + matching TeamID -> ok
+        ok_detail = f'{detritus_msg}file with invalid attached data: Disallowed xattr com.apple.FinderInfo found on {app}\n'
+        self.assertEqual(
+            pg.verify_app_signature(app_path=app, run=make_runner(ok_detail)),
+            (True, 'ok'),
+        )
+
+        # 2. Outer com.apple.ResourceFork -> still rejected
+        rf_detail = f'{detritus_msg}file with invalid attached data: Disallowed xattr com.apple.ResourceFork found on {app}\n'
+        self.assertEqual(
+            pg.verify_app_signature(app_path=app, run=make_runner(rf_detail)),
+            (False, 'signature_invalid'),
+        )
+
+        # 3. com.apple.FinderInfo on a nested binary -> still rejected
+        nested_detail = (
+            f'{detritus_msg}file with invalid attached data: '
+            f'Disallowed xattr com.apple.FinderInfo found on {app}/Contents/MacOS/ProxyBridge\n'
+        )
+        self.assertEqual(
+            pg.verify_app_signature(app_path=app, run=make_runner(nested_detail)),
+            (False, 'signature_invalid'),
+        )
+
+        # 4. Outer com.apple.FinderInfo but deep signature fails -> still rejected
+        self.assertEqual(
+            pg.verify_app_signature(app_path=app, run=make_runner(ok_detail, deep_rc=1)),
+            (False, 'signature_invalid'),
+        )
+
+        # 5. Outer com.apple.FinderInfo but wrong TeamID -> still rejected
+        self.assertEqual(
+            pg.verify_app_signature(app_path=app, run=make_runner(ok_detail, team_id='BADTEAM123')),
+            (False, 'team_mismatch:BADTEAM123'),
+        )
+
+    def test_list_network_services_handles_timeout(self):
+        def timeout_run(cmd, **kwargs):
+            raise subprocess.TimeoutExpired(cmd, 5.0)
+
+        self.assertEqual(pd.list_network_services(run=timeout_run), [])
+
+    def test_supervisor_throttles_app_signature_verify_while_active(self):
+        class _ActiveBridge:
+            def __init__(self):
+                self.endpoint = None
+                self.pid = None
+
+            def is_running(self):
+                return self.endpoint is not None
+
+            def start(self, endpoint):
+                self.endpoint = endpoint
+                self.pid = 4242
+                return True
+
+            def stop(self):
+                self.endpoint = None
+                self.pid = None
+
+        ep = pd.ProxyEndpoint(scheme='http', host='127.0.0.1', port=12000, source='scutil-http')
+        sup = pg.ProxyGuardSupervisor(
+            home=self.home,
+            bridge=_ActiveBridge(),
+            port_checker=lambda _h, _p: True,
+            health_interval=30.0,
+        )
+        with patch.object(pg, 'read_scutil_proxy', return_value='HTTPEnable : 1'), \
+             patch.object(pg, 'repair_bypass_domains', return_value={'repaired': [], 'errors': {}}), \
+             patch.object(pg, 'inspect_running_processes', return_value=([], False, False)), \
+             patch.object(pg, 'verify_app_signature', return_value=(True, 'ok')) as mock_verify, \
+             patch.object(pg, 'check_extension_status', return_value='enabled'), \
+             patch.object(pg, 'detect_tun_vpn', return_value=None), \
+             patch.object(pg, 'discover_proxy', return_value=(ep, 'proxy')), \
+             patch.object(pg, 'probe_endpoint_via_curl', return_value=True):
+            self.assertEqual(sup.step(), 'active')
+            self.assertEqual(mock_verify.call_count, 1)
+            # Immediate second tick while active & unchanged must reuse recent verification
+            self.assertEqual(sup.step(), 'active')
+            self.assertEqual(mock_verify.call_count, 1)
+            # After health_interval elapses, re-verify
+            sup._last_app_verify_at = 0.0
+            self.assertEqual(sup.step(), 'active')
+            self.assertEqual(mock_verify.call_count, 2)
+
 
 if __name__ == '__main__':
     unittest.main()
